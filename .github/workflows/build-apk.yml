@@ -32,7 +32,8 @@ jobs:
 
       - name: Build APK
         run: |
-          cd android-companion
+          cd android-companion 
+          gradle wrapper --gradle-version 8.7 --distribution-type bin
           chmod +x gradlew
           ./gradlew assembleDebug
 
