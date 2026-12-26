@@ -1,4 +1,3 @@
-
 package com.karrarai.companion
 
 import android.app.Activity
@@ -7,6 +6,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognizerIntent
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -60,8 +60,9 @@ class MainActivity : Activity() {
 
         keyInput = EditText(this).apply {
             hint = "مفتاح الاتصال السري"
-            inputType = 129
-            singleLine = (true)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            singleLine = true
+            setText(getSharedPreferences("karrar_prefs", MODE_PRIVATE).getString("api_key", ""))
         }
         root.addView(keyInput, params())
 
@@ -187,7 +188,7 @@ class MainActivity : Activity() {
         }
     }
 
-    @Deprecated("Deprecated by platform")
+    @Suppress("DEPRECATION")
     override fun onActivityResult(
         requestCode: Int,
         resultCode: Int,
@@ -222,6 +223,11 @@ class MainActivity : Activity() {
             return
         }
 
+        getSharedPreferences("karrar_prefs", MODE_PRIVATE)
+            .edit()
+            .putString("api_key", apiKey)
+            .apply()
+
         commandInput.setText("")
         addMessage("أنت", command)
 
@@ -236,8 +242,8 @@ class MainActivity : Activity() {
                     .openConnection() as HttpURLConnection
 
                 connection.requestMethod = "POST"
-                connection.connectTimeout = 20000
-                connection.readTimeout = 60000
+                connection.connectTimeout = 30000
+                connection.readTimeout = 120000
                 connection.doOutput = true
 
                 connection.setRequestProperty(
@@ -271,24 +277,30 @@ class MainActivity : Activity() {
                 } ?: ""
 
                 handler.post {
-                    if (code in 200..299) {
-                        val json = JSONObject(response)
-                        val answer = json.optString(
-                            "message",
-                            "لم يصل رد من KARRAR."
-                        )
-
-                        addMessage("KARRAR AI", answer)
-                        status.text = "متصل وجاهز ✅"
-                    } else {
-                        addMessage(
-                            "النظام",
-                            "حدث خطأ HTTP $code\n$response"
-                        )
+                    try {
+                        if (code in 200..299) {
+                            val answer = JSONObject(response).optString(
+                                "message",
+                                "لم يصل رد من KARRAR."
+                            )
+                            addMessage("KARRAR AI", answer)
+                            status.text = "متصل وجاهز ✅"
+                        } else {
+                            val safeResponse = response.ifBlank {
+                                "السيرفر ما رد، يمكن لسى يصحى من النوم على Render"
+                            }
+                            addMessage(
+                                "النظام",
+                                "حدث خطأ HTTP $code\n$safeResponse"
+                            )
+                            status.text = "تعذر إكمال الطلب"
+                        }
+                    } catch (e: Exception) {
+                        addMessage("النظام", "رد السيرفر مو مفهوم: ${e.message}")
                         status.text = "تعذر إكمال الطلب"
+                    } finally {
+                        sendButton.isEnabled = true
                     }
-
-                    sendButton.isEnabled = true
                 }
 
             } catch (e: Exception) {
@@ -307,7 +319,9 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        executor.shutdown()
+        if (isFinishing) {
+            executor.shutdown()
+        }
         super.onDestroy()
     }
 }
