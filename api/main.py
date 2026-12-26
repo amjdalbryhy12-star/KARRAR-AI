@@ -56,8 +56,8 @@ def android_command(
             message=answer
         )
 
-    except Exception:
+        except Exception as e:
         raise HTTPException(
             status_code=502,
-            detail="AI service temporarily unavailable"
+            detail=f"AI error: {e}"
         )
