@@ -61,7 +61,7 @@ class MainActivity : Activity() {
         keyInput = EditText(this).apply {
             hint = "مفتاح الاتصال السري"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            singleLine = true
+            maxLines = 1
             setText(getSharedPreferences("karrar_prefs", MODE_PRIVATE).getString("api_key", ""))
         }
         root.addView(keyInput, params())
