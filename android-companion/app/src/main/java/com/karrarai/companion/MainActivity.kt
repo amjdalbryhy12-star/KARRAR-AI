@@ -61,7 +61,7 @@ class MainActivity : Activity() {
         keyInput = EditText(this).apply {
             hint = "مفتاح الاتصال السري"
             inputType = 129
-            singleLine = true
+            singleLine = (true)
         }
         root.addView(keyInput, params())
 
