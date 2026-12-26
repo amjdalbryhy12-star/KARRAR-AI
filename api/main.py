@@ -54,9 +54,8 @@ def android_command(
         return ChatResponse(
             status="success",
             message=answer
-        )
-
-        except Exception as e:
+        ) 
+    except Exception as e:
         raise HTTPException(
             status_code=502,
             detail=f"AI error: {e}"
