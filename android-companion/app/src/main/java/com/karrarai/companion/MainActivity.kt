@@ -8,19 +8,22 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.RecognizerIntent
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
 
     private lateinit var commandInput: EditText
     private lateinit var keyInput: EditText
+    private lateinit var chatBox: TextView
+    private lateinit var chatScroll: ScrollView
     private lateinit var status: TextView
+    private lateinit var sendButton: Button
 
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
@@ -33,70 +36,108 @@ class MainActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(28, 36, 28, 28)
+            setPadding(20, 25, 20, 16)
         }
 
         root.addView(TextView(this).apply {
-            text = "🤖 KARRAR AI\nAndroid Companion"
-            textSize = 24f
+            text = "🤖 KARRAR AI"
+            textSize = 27f
             gravity = Gravity.CENTER
         })
 
+        root.addView(TextView(this).apply {
+            text = "مساعدك الذكي متعدد اللغات"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setPadding(0, 5, 0, 15)
+        })
+
         status = TextView(this).apply {
-            text = "الحالة: جاهز للاتصال"
-            textSize = 16f
-            setPadding(0, 25, 0, 20)
+            text = "الحالة: جاهز"
+            textSize = 14f
         }
         root.addView(status)
 
         keyInput = EditText(this).apply {
-            hint = "أدخل مفتاح الاتصال السري"
+            hint = "مفتاح الاتصال السري"
             inputType = 129
+            singleLine = true
         }
         root.addView(keyInput, params())
 
+        chatBox = TextView(this).apply {
+            text = "KARRAR: مرحباً بك! كيف أستطيع مساعدتك؟"
+            textSize = 17f
+            setPadding(12, 12, 12, 12)
+        }
+
+        chatScroll = ScrollView(this).apply {
+            addView(chatBox)
+        }
+
+        root.addView(
+            chatScroll,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            ).apply {
+                topMargin = 12
+                bottomMargin = 12
+            }
+        )
+
         commandInput = EditText(this).apply {
-            hint = "اكتب أمرك إلى KARRAR AI"
+            hint = "اكتب رسالتك إلى KARRAR..."
             textSize = 16f
+            minLines = 2
+            maxLines = 4
+            gravity = Gravity.TOP
         }
         root.addView(commandInput, params())
 
-        root.addView(Button(this).apply {
-            text = "🎙 تحدث إلى KARRAR"
+        val buttons = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        buttons.addView(Button(this).apply {
+            text = "🎙 صوت"
             setOnClickListener { startVoiceInput() }
-        })
+        }, buttonParams())
 
-        root.addView(Button(this).apply {
-            text = "مراجعة الأمر"
-            setOnClickListener { reviewCommand() }
-        })
-
-        root.addView(Button(this).apply {
-            text = "إرسال الأمر إلى الخادم"
+        sendButton = Button(this).apply {
+            text = "إرسال ➤"
             setOnClickListener { sendCommand() }
+        }
+        buttons.addView(sendButton, buttonParams())
+
+        root.addView(buttons)
+
+        root.addView(Button(this).apply {
+            text = "مسح المحادثة"
+            setOnClickListener {
+                chatBox.text = "KARRAR: بدأت محادثة جديدة."
+            }
         })
 
         root.addView(Button(this).apply {
             text = "إعدادات إمكانية الوصول"
             setOnClickListener {
                 startActivity(
-                    Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    Intent(
+                        android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS
+                    )
                 )
             }
         })
 
         root.addView(TextView(this).apply {
-            text = "الحماية: الخادم يستقبل الأوامر للمراجعة فقط. لا يتم التحكم بالهاتف أو تنفيذ عمليات حساسة تلقائياً."
-            textSize = 14f
-            setPadding(0, 24, 0, 0)
+            text = "الحماية: العمليات الحساسة تتطلب موافقتك الصريحة."
+            textSize = 12f
+            setPadding(0, 10, 0, 0)
         })
 
-        setContentView(
-            ScrollView(this).apply {
-                addView(root)
-            }
-        )
+        setContentView(root)
     }
 
     private fun params() =
@@ -104,17 +145,39 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            bottomMargin = 14
+            bottomMargin = 10
         }
 
+    private fun buttonParams() =
+        LinearLayout.LayoutParams(
+            0,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            1f
+        )
+
+    private fun addMessage(sender: String, message: String) {
+        chatBox.append("\n\n$sender:\n$message")
+        chatScroll.post {
+            chatScroll.fullScroll(View.FOCUS_DOWN)
+        }
+    }
+
     private fun startVoiceInput() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        val intent = Intent(
+            RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+        ).apply {
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "تحدث بأمرك")
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE,
+                "ar"
+            )
+            putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                "تحدث إلى KARRAR"
+            )
         }
 
         try {
@@ -134,7 +197,9 @@ class MainActivity : Activity() {
 
         if (requestCode == 100 && resultCode == RESULT_OK) {
             val spoken = data
-                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.getStringArrayListExtra(
+                    RecognizerIntent.EXTRA_RESULTS
+                )
                 ?.firstOrNull()
 
             if (!spoken.isNullOrBlank()) {
@@ -143,37 +208,36 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun reviewCommand() {
-        val command = commandInput.text.toString().trim()
-
-        status.text = if (command.isEmpty()) {
-            "اكتب أمراً أولاً"
-        } else {
-            "الأمر جاهز للمراجعة:\n$command"
-        }
-    }
-
     private fun sendCommand() {
         val command = commandInput.text.toString().trim()
         val apiKey = keyInput.text.toString().trim()
 
-        if (command.isEmpty() || apiKey.isEmpty()) {
-            status.text = "أدخل الأمر ومفتاح الاتصال أولاً"
+        if (command.isEmpty()) {
+            status.text = "اكتب رسالتك أولاً"
             return
         }
 
-        status.text = "جارٍ الاتصال بخادم KARRAR AI..."
+        if (apiKey.isEmpty()) {
+            status.text = "أدخل مفتاح الاتصال أولاً"
+            return
+        }
+
+        commandInput.setText("")
+        addMessage("أنت", command)
+
+        status.text = "KARRAR يفكر الآن..."
+        sendButton.isEnabled = false
 
         executor.execute {
             var connection: HttpURLConnection? = null
 
             try {
-                connection = URL(serverUrl).openConnection()
-                    as HttpURLConnection
+                connection = URL(serverUrl)
+                    .openConnection() as HttpURLConnection
 
                 connection.requestMethod = "POST"
-                connection.connectTimeout = 15000
-                connection.readTimeout = 20000
+                connection.connectTimeout = 20000
+                connection.readTimeout = 60000
                 connection.doOutput = true
 
                 connection.setRequestProperty(
@@ -209,19 +273,32 @@ class MainActivity : Activity() {
                 handler.post {
                     if (code in 200..299) {
                         val json = JSONObject(response)
-                        status.text =
-                            "تم الاتصال بالخادم بنجاح ✅\n" +
-                            json.optString("message")
+                        val answer = json.optString(
+                            "message",
+                            "لم يصل رد من KARRAR."
+                        )
+
+                        addMessage("KARRAR AI", answer)
+                        status.text = "متصل وجاهز ✅"
                     } else {
-                        status.text =
-                            "خطأ في الاتصال: HTTP $code\n$response"
+                        addMessage(
+                            "النظام",
+                            "حدث خطأ HTTP $code\n$response"
+                        )
+                        status.text = "تعذر إكمال الطلب"
                     }
+
+                    sendButton.isEnabled = true
                 }
 
             } catch (e: Exception) {
                 handler.post {
-                    status.text =
+                    addMessage(
+                        "النظام",
                         "تعذر الاتصال: ${e.message}"
+                    )
+                    status.text = "فشل الاتصال"
+                    sendButton.isEnabled = true
                 }
             } finally {
                 connection?.disconnect()
