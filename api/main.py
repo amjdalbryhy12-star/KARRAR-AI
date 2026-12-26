@@ -9,7 +9,7 @@ app = FastAPI(title="KARRAR AI", version="1.0")
 
 API_KEY = os.getenv("KARRAR_API_KEY", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL = os.getenv("GEMINI_MODEL", "gemini-helium")
 
 class ChatRequest(BaseModel):
     command: str = Field(min_length=1, max_length=4000)
