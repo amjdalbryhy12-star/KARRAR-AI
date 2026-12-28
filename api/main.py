@@ -71,11 +71,16 @@ def sb(method, path, data=None):
 
 class ChatRequest(BaseModel):
     command: str = Field(min_length=1, max_length=4000)
+    user_id: str = Field(min_length=1, max_length=100)
+    session_id: str = Field(min_length=1, max_length=100)
 
 
 class ChatResponse(BaseModel):
     status: str
     message: str
+    session_id: str
+    
+
 
 
 class WebChat(BaseModel):
