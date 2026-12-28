@@ -49,15 +49,22 @@ class WebChat(BaseModel):
 @app.get("/", response_class=HTMLResponse)
 def home():
     return """<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KARRAR AI</title>
-    <style>body{font-family:sans-serif;background:#0f172a;color:#fff;margin:0;padding:16px}#box{max-width:800px;margin:auto}#msgs{height:65vh;overflow:auto;background:#1e293b;border-radius:12px;padding:12px}.m{margin:8px 0;padding:10px;border-radius:10px;background:#334155}.me{background:#2563eb;text-align:left}input,button{padding:12px;border-radius:10px;border:0}input{width:75%}button{background:#22c55e;color:#fff}</style></head>
-    <body><div id="box"><h2>KARRAR AI</h2><div id="msgs"></div><br><input id="inp" placeholder="اكتب رسالتك..."><button onclick="send()">إرسال</button></div>
+    <style>body{font-family:sans-serif;background:#0f172a;color:#fff;margin:0;padding:16px}#box{max-width:800px;margin:auto}#msgs{height:60vh;overflow:auto;background:#1e293b;border-radius:12px;padding:12px}.m{margin:8px 0;padding:10px;border-radius:10px;background:#334155}.me{background:#2563eb;text-align:left}input,button{padding:12px;border-radius:10px;border:0}input{width:65%}button{background:#22c55e;color:#fff;cursor:pointer}#list{display:none;background:#1e293b;border-radius:12px;padding:10px;margin:10px 0}.item{display:flex;justify-content:space-between;padding:8px;border-bottom:1px solid #334155;cursor:pointer}.del{background:#dc2626;padding:6px 10px}</style></head>
+    <body><div id="box"><h2>KARRAR AI</h2><button onclick="newChat()">محادثة جديدة</button> <button onclick="toggleList()">السجل</button><div id="list"></div><div id="msgs"></div><br><input id="inp" placeholder="اكتب رسالتك..."><button onclick="send()">إرسال</button> <button onclick="startMic()">🎤 صوت</button></div>
     <script>
     let cid=localStorage.getItem('cid');
     async function send(){let t=document.getElementById('inp').value;if(!t)return;add(t,'me');document.getElementById('inp').value='';
     let r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:t,conversation_id:cid})});
-    let d=await r.json();cid=d.conversation_id;localStorage.setItem('cid',cid);add(d.reply||d.detail||'خطأ','ai');}
+    let d=await r.json();cid=d.conversation_id;localStorage.setItem('cid',cid);add(d.reply||d.detail||'خطأ','ai');speak(d.reply||'');}
     function add(t,c){let d=document.createElement('div');d.className='m '+c;d.innerText=t;document.getElementById('msgs').appendChild(d);}
+    function speak(t){try{let u=new SpeechSynthesisUtterance(t);u.lang='ar-SA';speechSynthesis.speak(u)}catch(e){}}
+    function startMic(){let SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){alert('المتصفح ما يدعم الصوت');return}let rec=new SR();rec.lang='ar-SA';rec.onresult=function(e){document.getElementById('inp').value=e.results[0][0].transcript;send()};rec.start();}
+    function newChat(){cid=null;localStorage.removeItem('cid');document.getElementById('msgs').innerHTML='';document.getElementById('list').style.display='none';}
+    async function toggleList(){let el=document.getElementById('list');if(el.style.display=='block'){el.style.display='none'}else{el.style.display='block';loadList()}}
+    async function loadList(){let el=document.getElementById('list');el.innerHTML='جاري التحميل...';let r=await fetch('/conversations');let d=await r.json();if(!d.length){el.innerHTML='لا توجد محادثات';return}el.innerHTML='';d.forEach(c=>{let row=document.createElement('div');row.className='item';let s=document.createElement('span');s.innerText=c.title||'محادثة';s.onclick=()=>openConv(c.id);let b=document.createElement('button');b.className='del';b.innerText='مسح';b.onclick=async(ev)=>{ev.stopPropagation();if(!confirm('تمسح هذه المحادثة؟'))return;await fetch('/conversations/'+c.id,{method:'DELETE'});if(cid==c.id)newChat();loadList()};row.appendChild(s);row.appendChild(b);el.appendChild(row);});}
+    async function openConv(id){cid=id;localStorage.setItem('cid',cid);document.getElementById('msgs').innerHTML='';let r=await fetch('/conversations/'+id+'/messages');let d=await r.json();d.forEach(m=>add(m.content,m.role=='user'?'me':'ai'));document.getElementById('list').style.display='none';}
     document.getElementById('inp').addEventListener('keydown',e=>{if(e.key=='Enter')send()});
+    if(cid){openConv(cid)}else{fetch('/conversations').then(r=>r.json()).then(d=>{if(d.length)openConv(d[0].id)})}
     </script></body></html>"""
 
 @app.get("/health")
@@ -80,7 +87,6 @@ def web_chat(req: WebChat):
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"AI error: {e}")
     cid = req.conversation_id
-    # حفظ في Supabase، اذا فشل ما نوقف المحادثة
     try:
         if not cid:
             rows = sb("POST", "conversations", {"user_id": req.user_id, "title": req.message[:50]})
@@ -101,6 +107,12 @@ def list_convs(user_id: str = "guest"):
 def conv_msgs(cid: str):
     rows = sb("GET", f"messages?conversation_id=eq.{cid}&order=created_at.asc")
     return rows or []
+
+@app.delete("/conversations/{cid}")
+def delete_conv(cid: str):
+    sb("DELETE", f"messages?conversation_id=eq.{cid}")
+    sb("DELETE", f"conversations?id=eq.{cid}")
+    return {"status": "deleted", "id": cid}
 
 @app.post("/android/command", response_model=ChatResponse)
 def android_command(request: ChatRequest, x_api_key: str = Header(default="")):
