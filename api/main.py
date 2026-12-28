@@ -188,7 +188,7 @@ return;
         localStorage.setItem('karrar_cid',cid);
 
         add(d.reply||'لم يصل رد من KARRAR','ai');
-        speak(d.reply||'');
+        
 
     }catch(e){
         add('تعذر الاتصال بالخادم. حاول مرة أخرى.','ai');
