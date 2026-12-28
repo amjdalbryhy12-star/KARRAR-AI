@@ -178,12 +178,7 @@ async function send(){
             })
         });
 
-        let d=await r.json();
-
-        if(!r.ok){
-            add(typeof d.detail==='string' ? d.detail : JSON.stringify(d.detail),'ai');
-            return;
-        }
+        
 
         cid=d.session_id;
         localStorage.setItem('karrar_cid',cid);
