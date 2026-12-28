@@ -1,6 +1,7 @@
 package com.karrarai.companion
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -208,6 +209,15 @@ class MainActivity : Activity() {
 
         root.addView(secondRow)
 
+        root.addView(Button(this).apply {
+            text = "📋 السجل السحابي"
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            background = roundedBg(Color.parseColor("#334155"), 12)
+            setPadding(0, dp(11), 0, dp(11))
+            setOnClickListener { showHistory() }
+        }, params())
+
         root.addView(TextView(this).apply {
             text = "☁️ الذاكرة: سحابية عبر KARRAR AI"
             textSize = 12f
@@ -287,6 +297,155 @@ class MainActivity : Activity() {
         chatScroll.post {
             chatScroll.fullScroll(View.FOCUS_DOWN)
         }
+    }
+
+    private fun openConversation(id: String) {
+        sessionId = id
+        getSharedPreferences("karrar_ids", MODE_PRIVATE)
+            .edit().putString("session_id", sessionId).apply()
+        chatContainer.removeAllViews()
+        addMessage("KARRAR AI", "جاري فتح المحادثة...")
+        loadHistory()
+    }
+
+    private fun deleteConversation(id: String) {
+        status.text = "جاري حذف المحادثة..."
+        executor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val url = "$serverBase/conversations/" +
+                    URLEncoder.encode(id, "UTF-8") +
+                    "?user_id=" + URLEncoder.encode(userId, "UTF-8")
+                connection = URL(url).openConnection() as HttpURLConnection
+                connection.requestMethod = "DELETE"
+                connection.connectTimeout = 30000
+                connection.readTimeout = 60000
+                val code = connection.responseCode
+                handler.post {
+                    if (code in 200..299) {
+                        status.text = "تم حذف المحادثة ✅"
+                        if (id == sessionId) {
+                            startNewConversation()
+                        } else {
+                            showHistory()
+                        }
+                    } else {
+                        status.text = "تعذر حذف المحادثة"
+                    }
+                }
+            } catch (e: Exception) {
+                handler.post { status.text = "تعذر حذف المحادثة" }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun showHistory() {
+        status.text = "جاري تحميل السجل السحابي..."
+        executor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                val url = "$serverBase/conversations?user_id=" +
+                    URLEncoder.encode(userId, "UTF-8")
+                connection = URL(url).openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.connectTimeout = 30000
+                connection.readTimeout = 60000
+                val code = connection.responseCode
+                val response = if (code in 200..299) {
+                    connection.inputStream.bufferedReader().use { it.readText() }
+                } else {
+                    ""
+                }
+                val items = try {
+                    JSONArray(response.trim())
+                } catch (e: Exception) {
+                    JSONArray()
+                }
+                handler.post {
+                    if (code !in 200..299) {
+                        status.text = "تعذر تحميل السجل"
+                    } else if (items.length() == 0) {
+                        status.text = "لا توجد محادثات محفوظة"
+                    } else {
+                        status.text = "تم تحميل السجل ✅"
+                        showHistoryDialog(items)
+                    }
+                }
+            } catch (e: Exception) {
+                handler.post { status.text = "تعذر تحميل السجل" }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun showHistoryDialog(items: JSONArray) {
+        var dialog: AlertDialog? = null
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        for (i in 0 until items.length()) {
+            val obj = items.optJSONObject(i) ?: continue
+            val id = obj.optString("id", "")
+            if (id.isBlank()) continue
+            val title = obj.optString("title", "محادثة").ifBlank { "محادثة" }
+            val date = obj.optString("created_at", "").take(16).replace("T", " ")
+            val count = obj.optInt("message_count", 0)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = roundedBg(Color.parseColor("#1E293B"), 12)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            val titleView = TextView(this).apply {
+                text = title + (if (date.isNotBlank()) "\n" + date + " | الرسائل: " + count else "")
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                setOnClickListener {
+                    dialog?.dismiss()
+                    openConversation(id)
+                }
+            }
+            row.addView(
+                titleView,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            val deleteButton = Button(this).apply {
+                text = "حذف"
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                background = roundedBg(Color.parseColor("#DC2626"), 10)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("حذف المحادثة")
+                        .setMessage("هل تريد حذف هذه المحادثة نهائياً؟")
+                        .setPositiveButton("حذف") { _, _ ->
+                            dialog?.dismiss()
+                            deleteConversation(id)
+                        }
+                        .setNegativeButton("إلغاء", null)
+                        .show()
+                }
+            }
+            row.addView(deleteButton)
+            val rowParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            rowParams.bottomMargin = dp(8)
+            column.addView(row, rowParams)
+        }
+        val scroll = ScrollView(this).apply { addView(column) }
+        dialog = AlertDialog.Builder(this)
+            .setTitle("السجل السحابي")
+            .setView(scroll)
+            .setNegativeButton("إغلاق", null)
+            .create()
+        dialog?.show()
     }
 
     private fun loadHistory() {
@@ -386,7 +545,7 @@ class MainActivity : Activity() {
             return
         }
 
-        getSharedPreferences("karrar_prefs", MODE_PRIVATE)
+                getSharedPreferences("karrar_prefs", MODE_PRIVATE)
             .edit().putString("api_key", apiKey).apply()
 
         commandInput.setText("")
