@@ -135,14 +135,22 @@ if(!uid){
 
 let cid = localStorage.getItem('karrar_cid');
 
+
 function add(t,c){
     let d=document.createElement('div');
     d.className='m '+c;
+
+    if(typeof t !== 'string'){
+        t = JSON.stringify(t, null, 2) || String(t);
+    }
+
     d.innerText=t;
+
     document.getElementById('msgs').appendChild(d);
     document.getElementById('msgs').scrollTop =
         document.getElementById('msgs').scrollHeight;
 }
+
 
 async function send(){
     let input=document.getElementById('inp');
