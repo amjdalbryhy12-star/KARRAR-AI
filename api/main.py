@@ -152,10 +152,17 @@ function add(t,c){
 }
 
 
+
 async function send(){
     let input=document.getElementById('inp');
     let t=input.value.trim();
+
     if(!t)return;
+
+    if(!cid){
+        cid=makeId();
+        localStorage.setItem('karrar_cid',cid);
+    }
 
     add(t,'me');
     input.value='';
@@ -170,6 +177,25 @@ async function send(){
                 user_id:uid
             })
         });
+
+        let d=await r.json();
+
+        if(!r.ok){
+            add(typeof d.detail==='string' ? d.detail : JSON.stringify(d.detail),'ai');
+            return;
+        }
+
+        cid=d.session_id;
+        localStorage.setItem('karrar_cid',cid);
+
+        add(d.reply||'لم يصل رد من KARRAR','ai');
+        speak(d.reply||'');
+
+    }catch(e){
+        add('تعذر الاتصال بالخادم. حاول مرة أخرى.','ai');
+    }
+}
+
 
         let d=await r.json();
 
