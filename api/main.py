@@ -176,7 +176,11 @@ async function send(){
                 session_id:cid,
                 user_id:uid
             })
-        });
+        });let d=await r.json();
+if(!r.ok){
+add(d.detail||'حدث خطأ','ai');
+return;
+}
 
         
 
@@ -192,22 +196,8 @@ async function send(){
 }
 
 
-        let d=await r.json();
-
-        if(!r.ok){
-            add(d.detail||'حدث خطأ في الاتصال','ai');
-            return;
-        }
-
-        cid=d.session_id;
-        localStorage.setItem('karrar_cid',cid);
-        add(d.reply||'لم يصل رد','ai');
-        speak(d.reply||'');
-
-    }catch(e){
-        add('تعذر الاتصال بالخادم. حاول مرة أخرى.','ai');
-    }
-}
+        
+        
 
 function speak(t){
     try{
