@@ -481,30 +481,54 @@ def delete_conv(cid: str, user_id: str):
     }
 
 
+
 @app.post("/android/command", response_model=ChatResponse)
 def android_command(
     request: ChatRequest,
     x_api_key: str = Header(default="")
 ):
     if not API_KEY or not secrets.compare_digest(x_api_key, API_KEY):
-        raise HTTPException(
-            status_code=401,
-            detail="Unauthorized"
-        )
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        raise HTTPException(status_code=503, detail="Supabase unavailable")
 
     try:
         answer = ask_gemini(request.command)
+
+        table = "karrar_conversations"
+
+        user_row = {
+            "user_id": request.user_id,
+            "session_id": request.session_id,
+            "role": "user",
+            "content": request.command
+        }
+
+        assistant_row = {
+            "user_id": request.user_id,
+            "session_id": request.session_id,
+            "role": "assistant",
+            "content": answer
+        }
+
+        saved_user = sb("POST", table, user_row)
+        saved_assistant = sb("POST", table, assistant_row)
+
+        if saved_user is None or saved_assistant is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Cloud memory save failed"
+            )
+
         return ChatResponse(
             status="success",
-            message=answer
+            message=answer,
+            session_id=request.session_id
         )
 
     except HTTPException:
         raise
-
     except Exception as error:
-        print("Android AI error:", error)
-        raise HTTPException(
-            status_code=502,
-            detail="AI service error"
-        )
+        print("Android command error:", error)
+        raise HTTPException(status_code=502, detail="AI service error")
