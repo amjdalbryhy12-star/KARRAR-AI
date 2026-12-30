@@ -633,6 +633,7 @@ class MainActivity : Activity() {
         getSharedPreferences("karrar_ids", MODE_PRIVATE)
             .edit().putString("session_id", sessionId).apply()
         chatContainer.removeAllViews()
+        clearPending()
         addMessage("KARRAR AI", "بدأت محادثة جديدة ☁️")
         status.text = "جلسة جديدة جاهزة ✅"
     }
@@ -660,7 +661,6 @@ class MainActivity : Activity() {
         data: Intent?
     ) {
         super.onActivityResult(requestCode, resultCode, data)
-
         if (requestCode == 100 && resultCode == RESULT_OK) {
             val spoken = data
                 ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
@@ -670,7 +670,6 @@ class MainActivity : Activity() {
                 sendCommand()
             }
         }
-
         if (requestCode == 101 && resultCode == RESULT_OK) {
             val bitmap = data?.extras?.get("data") as? Bitmap
             if (bitmap != null) {
@@ -679,25 +678,129 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "ما وصلت صورة من الكاميرا", Toast.LENGTH_SHORT).show()
             }
         }
-
         if (requestCode == 102 && resultCode == RESULT_OK) {
             val uri = data?.data
             if (uri != null) {
                 showPickedImage(uri)
             }
         }
-
         if (requestCode == 103 && resultCode == RESULT_OK) {
             val uri = data?.data
             if (uri != null) {
                 val name = getDisplayName(uri)
-                addMessage("أنت", "📎 ملف: $name")
-                status.text = "تم اختيار ملف: $name"
+                setPendingFile(uri, name)
             }
         }
     }
 
+    private var pendingUri: Uri? = null
+    private var pendingBitmap: Bitmap? = null
+    private var pendingName: String? = null
+    private lateinit var attachPreview: LinearLayout
+    private lateinit var attachThumb: ImageView
+    private lateinit var attachText: TextView
+
+    private fun ensurePreview(): LinearLayout {
+        if (::attachPreview.isInitialized) return attachPreview
+        val inputBar = findViewById<View>(R.id.inputBar)
+        val parent = inputBar.parent as ViewGroup
+        attachThumb = ImageView(this).apply {
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }
+        attachText = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            setPadding(dp(10), 0, dp(6), 0)
+        }
+        val cancel = TextView(this).apply {
+            text = "✕"
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener { clearPending() }
+        }
+        attachPreview = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundedBg(Color.parseColor("#1F2937"), 12)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            visibility = View.GONE
+        }
+        attachPreview.addView(attachThumb, LinearLayout.LayoutParams(dp(48), dp(48)))
+        attachPreview.addView(attachText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        attachPreview.addView(cancel)
+        val idx = parent.indexOfChild(inputBar)
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.setMargins(dp(8), 0, dp(8), dp(8))
+        parent.addView(attachPreview, idx, lp)
+        return attachPreview
+    }
+
     private fun showPickedImage(uri: Uri) {
+        pendingUri = uri
+        pendingBitmap = null
+        pendingName = null
+        val bar = ensurePreview()
+        attachThumb.visibility = View.VISIBLE
+        attachThumb.setImageURI(uri)
+        attachText.text = "صورة جاهزة للإرسال"
+        bar.visibility = View.VISIBLE
+        status.text = "الصورة جاهزة، اكتب رسالتك واضغط السهم"
+    }
+
+    private fun showCameraBitmap(bitmap: Bitmap) {
+        pendingBitmap = bitmap
+        pendingUri = null
+        pendingName = null
+        val bar = ensurePreview()
+        attachThumb.visibility = View.VISIBLE
+        attachThumb.setImageBitmap(bitmap)
+        attachText.text = "صورة من الكاميرا جاهزة للإرسال"
+        bar.visibility = View.VISIBLE
+        status.text = "الصورة جاهزة، اكتب رسالتك واضغط السهم"
+    }
+
+    private fun setPendingFile(uri: Uri, name: String) {
+        pendingUri = uri
+        pendingBitmap = null
+        pendingName = name
+        val bar = ensurePreview()
+        attachThumb.visibility = View.GONE
+        attachText.text = "📎 $name"
+        bar.visibility = View.VISIBLE
+        status.text = "الملف جاهز، اكتب رسالتك واضغط السهم"
+    }
+
+    private fun clearPending() {
+        pendingUri = null
+        pendingBitmap = null
+        pendingName = null
+        try {
+            if (::attachPreview.isInitialized) attachPreview.visibility = View.GONE
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun hasPending(): Boolean {
+        return pendingUri != null || pendingBitmap != null
+    }
+
+    private fun flushPending() {
+        val bmp = pendingBitmap
+        val uri = pendingUri
+        val name = pendingName
+        if (bmp != null) {
+            showCameraBitmapInChat(bmp)
+        } else if (uri != null && name != null) {
+            addMessage("أنت", "📎 ملف: $name")
+        } else if (uri != null) {
+            showPickedImageInChat(uri)
+        }
+        clearPending()
+    }
+
+    private fun showPickedImageInChat(uri: Uri) {
         val imageView = ImageView(this).apply {
             setImageURI(uri)
             adjustViewBounds = true
@@ -719,7 +822,7 @@ class MainActivity : Activity() {
         status.text = "تم اختيار الصورة ✅"
     }
 
-    private fun showCameraBitmap(bitmap: Bitmap) {
+    private fun showCameraBitmapInChat(bitmap: Bitmap) {
         val imageView = ImageView(this).apply {
             setImageBitmap(bitmap)
             adjustViewBounds = true
@@ -759,14 +862,14 @@ class MainActivity : Activity() {
     }
 
     private fun sendCommand() {
-        val command = commandInput.text.toString().trim()
+        val typed = commandInput.text.toString().trim()
         val apiKey = keyInput.text.toString().trim()
-
-        if (command.isEmpty()) {
+        val attachName = pendingName
+        val hasAttach = hasPending()
+        if (typed.isEmpty() && !hasAttach) {
             status.text = "اكتب رسالتك أولاً"
             return
         }
-
         if (apiKey.isEmpty()) {
             drawerLayout.visibility = View.VISIBLE
             settingsViews.forEach {
@@ -775,16 +878,18 @@ class MainActivity : Activity() {
             status.text = "أدخل مفتاح الاتصال أولاً"
             return
         }
-
         getSharedPreferences("karrar_prefs", MODE_PRIVATE)
             .edit().putString("api_key", apiKey).apply()
-
+        flushPending()
         commandInput.setText("")
-        addMessage("أنت", command)
-
+        if (typed.isNotBlank()) {
+            addMessage("أنت", typed)
+        }
+        val command = typed.ifBlank {
+            if (attachName != null) "ملف: $attachName" else "صورة"
+        }
         status.text = "KARRAR يفكر الآن..."
         sendButton.isEnabled = false
-
         executor.execute {
             var connection: HttpURLConnection? = null
             try {
@@ -798,17 +903,14 @@ class MainActivity : Activity() {
                     "application/json; charset=UTF-8"
                 )
                 connection.setRequestProperty("X-API-Key", apiKey)
-
                 val body = JSONObject()
                     .put("command", command)
                     .put("user_id", userId)
                     .put("session_id", sessionId)
                     .toString()
-
                 connection.outputStream.use {
                     it.write(body.toByteArray(Charsets.UTF_8))
                 }
-
                 val code = connection.responseCode
                 val stream = if (code in 200..299) {
                     connection.inputStream
@@ -817,7 +919,6 @@ class MainActivity : Activity() {
                 }
                 val response =
                     stream?.bufferedReader()?.use { it.readText() } ?: ""
-
                 handler.post {
                     try {
                         if (code in 200..299) {
