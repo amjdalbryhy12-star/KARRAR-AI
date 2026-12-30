@@ -9,11 +9,15 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognizerIntent
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.*
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -26,10 +30,15 @@ class MainActivity : Activity() {
 
     private lateinit var commandInput: EditText
     private lateinit var keyInput: EditText
+    private lateinit var serverUrlInput: EditText
     private lateinit var chatContainer: LinearLayout
     private lateinit var chatScroll: ScrollView
     private lateinit var status: TextView
     private lateinit var sendButton: Button
+    private lateinit var plusButton: Button
+    private lateinit var plusMenu: View
+    private lateinit var drawerLayout: View
+    private var settingsViews: List<View> = emptyList()
 
     private lateinit var userId: String
     private lateinit var sessionId: String
@@ -37,11 +46,8 @@ class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
 
-    private val serverUrl =
-        "https://karrar-ai-u3fx.onrender.com/android/command"
-
-    private val serverBase =
-        "https://karrar-ai-u3fx.onrender.com"
+    private var serverBase = "https://karrar-ai-u3fx.onrender.com"
+    private var serverUrl = "https://karrar-ai-u3fx.onrender.com/android/command"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,183 +64,120 @@ class MainActivity : Activity() {
                 prefs.edit().putString("session_id", it).apply()
             }
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(20), dp(16), dp(12))
-            setBackgroundColor(Color.parseColor("#0F172A"))
+        val connPrefs = getSharedPreferences("karrar_prefs", MODE_PRIVATE)
+        serverBase = normalizeBase(connPrefs.getString("server_base", serverBase) ?: serverBase)
+        serverUrl = "$serverBase/android/command"
+
+        setContentView(R.layout.activity_main)
+
+        commandInput = findViewById(R.id.messageInput)
+        keyInput = findViewById(R.id.apiKeyInput)
+        serverUrlInput = findViewById(R.id.serverUrlInput)
+        chatContainer = findViewById(R.id.chatContainer)
+        chatScroll = findViewById(R.id.chatScroll)
+        status = findViewById(R.id.statusText)
+        sendButton = findViewById(R.id.sendButton)
+        plusButton = findViewById(R.id.plusButton)
+        plusMenu = findViewById(R.id.plusMenu)
+        drawerLayout = findViewById(R.id.drawerLayout)
+
+        keyInput.setText(connPrefs.getString("api_key", ""))
+        serverUrlInput.setText(serverBase)
+
+        val saveSettingsButton = findViewById<Button>(R.id.saveSettingsButton)
+        settingsViews = listOf(serverUrlInput, keyInput, saveSettingsButton)
+        val showSettings = keyInput.text.isBlank()
+        settingsViews.forEach {
+            it.visibility = if (showSettings) View.VISIBLE else View.GONE
         }
 
-        root.addView(TextView(this).apply {
-            text = "🤖 KARRAR AI"
-            textSize = 26f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(0, 0, 0, dp(4))
-        })
-
-        root.addView(TextView(this).apply {
-            text = "مساعدك الذكي متعدد اللغات"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#CBD5E1"))
-            setPadding(0, 0, 0, dp(12))
-        })
-
-        status = TextView(this).apply {
-            text = "الحالة: جاهز"
-            textSize = 14f
-            setTextColor(Color.parseColor("#E2E8F0"))
-            background = roundedBg(Color.parseColor("#1E293B"), 12)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+        fun hidePlusMenu() {
+            plusMenu.visibility = View.GONE
+            plusButton.text = "+"
         }
-        root.addView(status, params())
 
-        keyInput = EditText(this).apply {
-            hint = "مفتاح الاتصال السري"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            maxLines = 1
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#94A3B8"))
-            background = roundedBg(Color.parseColor("#1E293B"), 12)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setText(
-                getSharedPreferences("karrar_prefs", MODE_PRIVATE)
-                    .getString("api_key", "")
+        findViewById<View>(R.id.menuButton).setOnClickListener {
+            drawerLayout.visibility = View.VISIBLE
+        }
+        findViewById<View>(R.id.drawerScrim).setOnClickListener {
+            drawerLayout.visibility = View.GONE
+        }
+
+        findViewById<Button>(R.id.settingsButton).setOnClickListener {
+            val newVisibility =
+                if (keyInput.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            settingsViews.forEach { it.visibility = newVisibility }
+        }
+
+        saveSettingsButton.setOnClickListener {
+            val apiKey = keyInput.text.toString().trim()
+            connPrefs.edit().putString("api_key", apiKey).apply()
+            val rawBase = serverUrlInput.text.toString().trim()
+            if (rawBase.isNotBlank()) {
+                serverBase = normalizeBase(rawBase)
+                serverUrl = "$serverBase/android/command"
+                serverUrlInput.setText(serverBase)
+                connPrefs.edit().putString("server_base", serverBase).apply()
+            }
+            status.text = "تم حفظ الاتصال ✅"
+            Toast.makeText(this, "تم حفظ الاتصال", Toast.LENGTH_SHORT).show()
+            settingsViews.forEach { it.visibility = View.GONE }
+            drawerLayout.visibility = View.GONE
+        }
+
+        findViewById<Button>(R.id.accessibilityButton).setOnClickListener {
+            drawerLayout.visibility = View.GONE
+            startActivity(
+                Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
             )
         }
-        keyInput.visibility =
-            if (keyInput.text.isBlank()) View.VISIBLE else View.GONE
-        root.addView(keyInput, params())
 
-        root.addView(Button(this).apply {
-            text = "⚙️ إعدادات الاتصال"
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            background = roundedBg(Color.parseColor("#334155"), 12)
-            setPadding(0, dp(10), 0, dp(10))
-            setOnClickListener {
-                keyInput.visibility =
-                    if (keyInput.visibility == View.VISIBLE)
-                        View.GONE else View.VISIBLE
-            }
-        }, params())
-
-        chatContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+        findViewById<Button>(R.id.newChatButton).setOnClickListener {
+            drawerLayout.visibility = View.GONE
+            startNewConversation()
         }
 
-        chatScroll = ScrollView(this).apply {
-            background = roundedBg(Color.parseColor("#1E293B"), 16)
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            addView(chatContainer)
+        findViewById<Button>(R.id.historyButton).setOnClickListener {
+            drawerLayout.visibility = View.GONE
+            showHistory()
         }
 
-        root.addView(
-            chatScroll,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            ).apply {
-                topMargin = dp(4)
-                bottomMargin = dp(12)
-            }
-        )
-
-        commandInput = EditText(this).apply {
-            hint = "اكتب رسالتك إلى KARRAR..."
-            textSize = 16f
-            minLines = 2
-            maxLines = 4
-            gravity = Gravity.TOP
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.parseColor("#94A3B8"))
-            background = roundedBg(Color.parseColor("#1E293B"), 14)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-        }
-        root.addView(commandInput, params())
-
-        val buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        findViewById<Button>(R.id.micButton).setOnClickListener {
+            startVoiceInput()
         }
 
-        buttons.addView(Button(this).apply {
-            text = "🎙 صوت"
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            background = roundedBg(Color.parseColor("#334155"), 14)
-            setPadding(0, dp(12), 0, dp(12))
-            setOnClickListener { startVoiceInput() }
-        }, buttonParams())
+        sendButton.setOnClickListener { sendCommand() }
 
-        sendButton = Button(this).apply {
-            text = "إرسال ➤"
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            background = roundedBg(Color.parseColor("#22C55E"), 14)
-            setPadding(0, dp(12), 0, dp(12))
-            setOnClickListener { sendCommand() }
-        }
-        buttons.addView(sendButton, buttonParams())
-
-        root.addView(buttons)
-
-        val secondRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        plusButton.setOnClickListener {
+            val show = plusMenu.visibility != View.VISIBLE
+            plusMenu.visibility = if (show) View.VISIBLE else View.GONE
+            plusButton.text = if (show) "✕" else "+"
         }
 
-        secondRow.addView(Button(this).apply {
-            text = "➕ محادثة جديدة"
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            background = roundedBg(Color.parseColor("#1E293B"), 12)
-            setPadding(0, dp(10), 0, dp(10))
-            setOnClickListener { startNewConversation() }
-        }, buttonParams())
+        findViewById<Button>(R.id.cameraButton).setOnClickListener {
+            hidePlusMenu()
+            Toast.makeText(this@MainActivity, "الكاميرا لسا مش مربوطة بعد", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<Button>(R.id.photosButton).setOnClickListener {
+            hidePlusMenu()
+            Toast.makeText(this@MainActivity, "الصور لسا مش مربوطة بعد", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<Button>(R.id.filesButton).setOnClickListener {
+            hidePlusMenu()
+            Toast.makeText(this@MainActivity, "الملفات لسا مش مربوطة بعد", Toast.LENGTH_SHORT).show()
+        }
 
-        secondRow.addView(Button(this).apply {
-            text = "♿ إمكانية الوصول"
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            background = roundedBg(Color.parseColor("#1E293B"), 12)
-            setPadding(0, dp(10), 0, dp(10))
-            setOnClickListener {
-                startActivity(
-                    Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                )
-            }
-        }, buttonParams())
-
-        root.addView(secondRow)
-
-        root.addView(Button(this).apply {
-            text = "📋 السجل السحابي"
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            background = roundedBg(Color.parseColor("#334155"), 12)
-            setPadding(0, dp(11), 0, dp(11))
-            setOnClickListener { showHistory() }
-        }, params())
-
-        root.addView(TextView(this).apply {
-            text = "☁️ الذاكرة: سحابية عبر KARRAR AI"
-            textSize = 12f
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(0, dp(10), 0, 0)
-        })
-
-        root.addView(TextView(this).apply {
-            text = "الحماية: العمليات الحساسة تتطلب موافقتك الصريحة."
-            textSize = 11f
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(0, dp(6), 0, 0)
-        })
-
-        setContentView(root)
         addMessage("KARRAR AI", "مرحباً بك! كيف أستطيع مساعدتك؟")
         loadHistory()
+    }
+
+    private fun normalizeBase(raw: String): String {
+        var base = raw.trim()
+        while (base.endsWith("/")) base = base.dropLast(1)
+        if (base.endsWith("/android/command")) base = base.removeSuffix("/android/command")
+        if (base.isBlank()) return "https://karrar-ai-u3fx.onrender.com"
+        if (!base.startsWith("http://") && !base.startsWith("https://")) base = "https://$base"
+        return base
     }
 
     private fun dp(value: Int): Int =
@@ -248,29 +191,16 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun params() =
-        LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(10) }
-
-    private fun buttonParams() =
-        LinearLayout.LayoutParams(
-            0,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            1f
-        ).apply {
-            leftMargin = dp(3)
-            rightMargin = dp(3)
-            bottomMargin = dp(8)
-        }
-
     private fun addMessage(sender: String, message: String) {
         val isUser = sender == "أنت"
+        var clean = message.replace("**", "").replace("`", "")
+        if (clean.startsWith("* ")) clean = "• " + clean.drop(2)
+        clean = clean.replace("\n* ", "\n• ")
         val bubble = TextView(this).apply {
-            text = "$sender:\n$message"
+            text = "$sender:\n$clean"
             textSize = 16f
             setTextColor(Color.WHITE)
+            setTextIsSelectable(true)
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = roundedBg(
                 Color.parseColor(if (isUser) "#2563EB" else "#334155"),
@@ -540,12 +470,13 @@ class MainActivity : Activity() {
             return
         }
         if (apiKey.isEmpty()) {
-            keyInput.visibility = View.VISIBLE
+            drawerLayout.visibility = View.VISIBLE
+            settingsViews.forEach { it.visibility = View.VISIBLE }
             status.text = "أدخل مفتاح الاتصال أولاً"
             return
         }
 
-                getSharedPreferences("karrar_prefs", MODE_PRIVATE)
+        getSharedPreferences("karrar_prefs", MODE_PRIVATE)
             .edit().putString("api_key", apiKey).apply()
 
         commandInput.setText("")
