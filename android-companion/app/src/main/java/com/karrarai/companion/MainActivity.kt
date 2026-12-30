@@ -4,8 +4,10 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -15,9 +17,11 @@ import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.MimeTypeMap
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
@@ -27,6 +31,7 @@ import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -696,6 +701,8 @@ class MainActivity : Activity() {
     private var pendingUri: Uri? = null
     private var pendingBitmap: Bitmap? = null
     private var pendingName: String? = null
+    private var pendingKind: String = ""
+    private var pendingMime: String? = null
     private lateinit var attachPreview: LinearLayout
     private lateinit var attachThumb: ImageView
     private lateinit var attachText: TextView
@@ -741,6 +748,8 @@ class MainActivity : Activity() {
         pendingUri = uri
         pendingBitmap = null
         pendingName = null
+        pendingKind = "image"
+        pendingMime = null
         val bar = ensurePreview()
         attachThumb.visibility = View.VISIBLE
         attachThumb.setImageURI(uri)
@@ -753,6 +762,8 @@ class MainActivity : Activity() {
         pendingBitmap = bitmap
         pendingUri = null
         pendingName = null
+        pendingKind = "image"
+        pendingMime = null
         val bar = ensurePreview()
         attachThumb.visibility = View.VISIBLE
         attachThumb.setImageBitmap(bitmap)
@@ -765,9 +776,17 @@ class MainActivity : Activity() {
         pendingUri = uri
         pendingBitmap = null
         pendingName = name
+        val ext = name.substringAfterLast('.', "").lowercase()
+        var mime = ""
+        try { mime = contentResolver.getType(uri) ?: "" } catch (_: Exception) { mime = "" }
+        if (mime.isBlank()) {
+            try { mime = MimeTypeMap.getSingleton()?.getMimeTypeFromExtension(ext) ?: "" } catch (_: Exception) { mime = "" }
+        }
+        pendingMime = mime.ifBlank { null }
+        pendingKind = if (mime.startsWith("video/") || ext in listOf("mp4", "mov", "mkv", "webm", "3gp", "avi")) "video" else "file"
         val bar = ensurePreview()
         attachThumb.visibility = View.GONE
-        attachText.text = "📎 $name"
+        attachText.text = if (pendingKind == "video") "🎬 فيديو: $name" else "📎 $name"
         bar.visibility = View.VISIBLE
         status.text = "الملف جاهز، اكتب رسالتك واضغط السهم"
     }
@@ -776,6 +795,8 @@ class MainActivity : Activity() {
         pendingUri = null
         pendingBitmap = null
         pendingName = null
+        pendingKind = ""
+        pendingMime = null
         try {
             if (::attachPreview.isInitialized) attachPreview.visibility = View.GONE
         } catch (_: Exception) {
@@ -790,10 +811,12 @@ class MainActivity : Activity() {
         val bmp = pendingBitmap
         val uri = pendingUri
         val name = pendingName
+        val kind = pendingKind
         if (bmp != null) {
             showCameraBitmapInChat(bmp)
         } else if (uri != null && name != null) {
-            addMessage("أنت", "📎 ملف: $name")
+            if (kind == "video") addMessage("أنت", "🎬 فيديو: $name")
+            else addMessage("أنت", "📎 ملف: $name")
         } else if (uri != null) {
             showPickedImageInChat(uri)
         }
@@ -861,10 +884,152 @@ class MainActivity : Activity() {
         return name
     }
 
-    private fun sendCommand() {
+    private fun uriToBitmap(uri: Uri): Bitmap? {
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            return contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        } catch (e: Exception) {
+            return null
+        }
+    }
+
+    private fun scaleBitmap(src: Bitmap, maxDim: Int): Bitmap {
+        val w = src.width
+        val h = src.height
+        if (w <= 0 || h <= 0 || (w <= maxDim && h <= maxDim)) return src
+        val scale = maxDim.toFloat() / maxOf(w, h)
+        val nw = (w * scale).toInt().coerceAtLeast(1)
+        val nh = (h * scale).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(src, nw, nh, true)
+    }
+
+    private fun bitmapToBase64Jpeg(src: Bitmap, maxDim: Int, quality: Int): String {
+        val scaled = scaleBitmap(src, maxDim)
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+        if (scaled !== src) scaled.recycle()
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }
+
+    private fun readUriBytes(uri: Uri, maxBytes: Int): ByteArray? {
+        try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                var n = input.read(buf)
+                while (n > 0) {
+                    total += n
+                    if (total > maxBytes) return null
+                    out.write(buf, 0, n)
+                    n = input.read(buf)
+                }
+                return out.toByteArray()
+            }
+        } catch (e: Exception) {
+            return null
+        }
+        return null
+    }
+
+    private fun extractVideoFrames(uri: Uri): List<String> {
+        val result = mutableListOf<String>()
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(this, uri)
+            val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val timesUs: List<Long> = if (durMs > 0) {
+                listOf(0.05, 0.30, 0.55, 0.80, 0.98).map { (durMs * it).toLong() * 1000L }
+            } else {
+                listOf(0L)
+            }
+            for (t in timesUs) {
+                var frame: Bitmap? = null
+                try {
+                    frame = retriever.getFrameAtTime(t, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                } catch (_: Exception) {
+                }
+                if (frame != null) {
+                    try { result.add(bitmapToBase64Jpeg(frame, 768, 70)) } catch (_: Exception) {
+                    }
+                    try { frame.recycle() } catch (_: Exception) {
+                    }
+                }
+            }
+        } catch (e: Exception) {
+        } finally {
+            try { retriever.release() } catch (_: Exception) {
+            }
+        }
+        return result
+    }
+
+    private fun attachToBody(body: JSONObject, kind: String, uri: Uri?, bmp: Bitmap?, name: String?, mimeHint: String?) {
+        try {
+            if (kind == "image") {
+                val bitmap = bmp ?: uri?.let { uriToBitmap(it) }
+                if (bitmap != null) {
+                    body.put("image_base64", bitmapToBase64Jpeg(bitmap, 1280, 75))
+                    body.put("file_name", name ?: "photo.jpg")
+                }
+            } else if (kind == "file" && uri != null) {
+                val ext = (name ?: "").substringAfterLast('.', "").lowercase()
+                var mime = mimeHint ?: ""
+                if (mime.isBlank()) {
+                    try { mime = contentResolver.getType(uri) ?: "" } catch (_: Exception) { mime = "" }
+                }
+                if (mime.isBlank()) {
+                    try { mime = MimeTypeMap.getSingleton()?.getMimeTypeFromExtension(ext) ?: "" } catch (_: Exception) { mime = "" }
+                }
+                val bytes = readUriBytes(uri, 8 * 1024 * 1024)
+                if (bytes != null) {
+                    when {
+                        mime == "application/pdf" || ext == "pdf" -> {
+                            body.put("file_name", name ?: "file.pdf")
+                            body.put("file_mime", "application/pdf")
+                            body.put("file_base64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                        }
+                        mime.contains("wordprocessingml") || ext == "docx" -> {
+                            body.put("file_name", name ?: "file.docx")
+                            body.put("file_mime", if (mime.isBlank()) "application/vnd.openxmlformats-officedocument.wordprocessingml.document" else mime)
+                            body.put("file_base64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                        }
+                        mime.startsWith("text/") || ext in listOf("txt", "md", "json", "csv", "log") -> {
+                            body.put("file_name", name ?: "file.txt")
+                            body.put("file_text", String(bytes, Charsets.UTF_8).take(30000))
+                        }
+                        else -> {
+                            body.put("file_name", name ?: "file")
+                            body.put("file_mime", mime)
+                        }
+                    }
+                }
+            } else if (kind == "video" && uri != null) {
+                val frames = extractVideoFrames(uri)
+                if (frames.isNotEmpty()) {
+                    body.put("video_frames_base64", JSONArray(frames))
+                    body.put("file_name", name ?: "video.mp4")
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+        private fun sendCommand() {
         val typed = commandInput.text.toString().trim()
         val apiKey = keyInput.text.toString().trim()
         val attachName = pendingName
+        val kindSnapshot = pendingKind
+        val mimeSnapshot = pendingMime
+        val uriSnapshot = pendingUri
+        val bmpSnapshot = pendingBitmap
         val hasAttach = hasPending()
         if (typed.isEmpty() && !hasAttach) {
             status.text = "اكتب رسالتك أولاً"
@@ -886,28 +1051,37 @@ class MainActivity : Activity() {
             addMessage("أنت", typed)
         }
         val command = typed.ifBlank {
-            if (attachName != null) "ملف: $attachName" else "صورة"
+            when (kindSnapshot) {
+                "video" -> if (attachName != null) "فيديو: $attachName" else "فيديو"
+                "file" -> if (attachName != null) "ملف: $attachName" else "ملف"
+                else -> "صورة"
+            }
         }
-        status.text = "KARRAR يفكر الآن..."
+        status.text = if (hasAttach) "جاري إرسال المرفق إلى KARRAR..." else "KARRAR يفكر الآن..."
         sendButton.isEnabled = false
         executor.execute {
             var connection: HttpURLConnection? = null
             try {
+                val bodyObj = JSONObject()
+                    .put("command", command)
+                    .put("user_id", userId)
+                    .put("session_id", sessionId)
+                try {
+                    attachToBody(bodyObj, kindSnapshot, uriSnapshot, bmpSnapshot, attachName, mimeSnapshot)
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+                val body = bodyObj.toString()
                 connection = URL(serverUrl).openConnection() as HttpURLConnection
                 connection.requestMethod = "POST"
                 connection.connectTimeout = 30000
-                connection.readTimeout = 120000
+                connection.readTimeout = 180000
                 connection.doOutput = true
                 connection.setRequestProperty(
                     "Content-Type",
                     "application/json; charset=UTF-8"
                 )
                 connection.setRequestProperty("X-API-Key", apiKey)
-                val body = JSONObject()
-                    .put("command", command)
-                    .put("user_id", userId)
-                    .put("session_id", sessionId)
-                    .toString()
                 connection.outputStream.use {
                     it.write(body.toByteArray(Charsets.UTF_8))
                 }
