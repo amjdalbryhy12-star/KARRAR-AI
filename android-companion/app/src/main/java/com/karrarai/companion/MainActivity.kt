@@ -403,7 +403,6 @@ class MainActivity : Activity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-
         val scroll = ScrollView(this).apply {
             addView(column)
         }
@@ -548,7 +547,7 @@ class MainActivity : Activity() {
                         "/messages?user_id=" +
                         URLEncoder.encode(userId, "UTF-8")
                     val connection =
-    private fun loadHistory() {
+     private fun loadHistory() {
         executor.execute {
             var connection: HttpURLConnection? = null
             try {
