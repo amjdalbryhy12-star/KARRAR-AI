@@ -1,14 +1,17 @@
-
 package com.karrarai.companion
 
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.TextWatcher
@@ -17,6 +20,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -188,26 +192,41 @@ class MainActivity : Activity() {
 
         findViewById<Button>(R.id.cameraButton).setOnClickListener {
             hidePlusMenu()
-            Toast.makeText(
-                this, "الكاميرا لسا مش مربوطة بعد",
-                Toast.LENGTH_SHORT
-            ).show()
+            try {
+                startActivityForResult(
+                    Intent(MediaStore.ACTION_IMAGE_CAPTURE),
+                    101
+                )
+            } catch (e: Exception) {
+                Toast.makeText(this, "الكاميرا غير متاحة", Toast.LENGTH_SHORT).show()
+            }
         }
 
         findViewById<Button>(R.id.photosButton).setOnClickListener {
             hidePlusMenu()
-            Toast.makeText(
-                this, "الصور لسا مش مربوطة بعد",
-                Toast.LENGTH_SHORT
-            ).show()
+            try {
+                val intent = Intent(
+                    Intent.ACTION_PICK,
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                )
+                intent.type = "image/*"
+                startActivityForResult(intent, 102)
+            } catch (e: Exception) {
+                Toast.makeText(this, "المعرض غير متاح", Toast.LENGTH_SHORT).show()
+            }
         }
 
         findViewById<Button>(R.id.filesButton).setOnClickListener {
             hidePlusMenu()
-            Toast.makeText(
-                this, "الملفات لسا مش مربوطة بعد",
-                Toast.LENGTH_SHORT
-            ).show()
+            try {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                startActivityForResult(intent, 103)
+            } catch (e: Exception) {
+                Toast.makeText(this, "مدير الملفات غير متاح", Toast.LENGTH_SHORT).show()
+            }
         }
 
         addMessage("KARRAR AI", "مرحباً بك! كيف أستطيع مساعدتك؟")
@@ -414,7 +433,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // سجل المحادثات مع البحث الذكي
     private fun showHistoryDialog(items: JSONArray) {
         var dialog: AlertDialog? = null
 
@@ -613,91 +631,7 @@ class MainActivity : Activity() {
 
         dialog = AlertDialog.Builder(this)
             .setTitle("السجل السحابي")
-            .setView(root)
-            .setNegativeButton("إغلاق", null)
-            .create()
-
-        dialog?.show()
-
-        renderResults("")
-
-        // تحميل محتوى المحادثات للبحث داخل الرسائل
-        executor.execute {
-            val loaded = mutableMapOf<String, String>()
-
-            for (obj in records) {
-                val id = obj.optString("id")
-
-                try {
-                    val url = "$serverBase/conversations/" +
-                        URLEncoder.encode(id, "UTF-8") +
-                        "/messages?user_id=" +
-                        URLEncoder.encode(userId, "UTF-8")
-
-                    val connection =
-                        URL(url).openConnection() as HttpURLConnection
-
-                    try {
-                        connection.requestMethod = "GET"
-                        connection.connectTimeout = 15000
-                        connection.readTimeout = 20000
-
-                        if (connection.responseCode in 200..299) {
-                            val response =
-                                connection.inputStream
-                                    .bufferedReader()
-                                    .use { it.readText() }
-
-                            val json = response.trim()
-
-                            val messages = when {
-                                json.startsWith("[") ->
-                                    JSONArray(json)
-
-                                json.startsWith("{") ->
-                                    JSONObject(json)
-                                        .optJSONArray("messages")
-                                        ?: JSONArray()
-
-                                else -> JSONArray()
-                            }
-
-                            val builder = StringBuilder()
-
-                            for (i in 0 until messages.length()) {
-                                val message =
-                                    messages.optJSONObject(i)
-                                        ?: continue
-
-                                builder.append(
-                                    message.optString("content", "")
-                                )
-                                builder.append(" ")
-                            }
-
-                            loaded[id] = builder.toString()
-                        }
-                    } finally {
-                        connection.disconnect()
-                    }
-                } catch (_: Exception) {
-                    // يظل البحث بعنوان المحادثة متاحاً
-                }
-            }
-
-            handler.post {
-                contentCache.putAll(loaded)
-
-                if (dialog?.isShowing == true) {
-                    renderResults(
-                        searchInput.text.toString()
-                    )
-                }
-            }
-        }
-    }
-
-    private fun loadHistory() {
+      private fun loadHistory() {
         executor.execute {
             var connection: HttpURLConnection? = null
 
@@ -791,7 +725,9 @@ class MainActivity : Activity() {
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar")
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE, "ar"
+            )
             putExtra(
                 RecognizerIntent.EXTRA_PROMPT,
                 "تحدث إلى KARRAR"
@@ -825,6 +761,96 @@ class MainActivity : Activity() {
                 sendCommand()
             }
         }
+
+        if (requestCode == 101 && resultCode == RESULT_OK) {
+            val bitmap = data?.extras?.get("data") as? Bitmap
+            if (bitmap != null) {
+                showCameraBitmap(bitmap)
+            } else {
+                Toast.makeText(this, "ما وصلت صورة من الكاميرا", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        if (requestCode == 102 && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) {
+                showPickedImage(uri)
+            }
+        }
+
+        if (requestCode == 103 && resultCode == RESULT_OK) {
+            val uri = data?.data
+            if (uri != null) {
+                val name = getDisplayName(uri)
+                addMessage("أنت", "📎 ملف: $name")
+                status.text = "تم اختيار ملف: $name"
+            }
+        }
+    }
+
+    private fun showPickedImage(uri: Uri) {
+        val imageView = ImageView(this).apply {
+            setImageURI(uri)
+            adjustViewBounds = true
+        }
+
+        val params = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(8)
+            gravity = Gravity.END
+            leftMargin = dp(56)
+            rightMargin = dp(4)
+        }
+
+        imageView.layoutParams = params
+        chatContainer.addView(imageView)
+        chatScroll.post {
+            chatScroll.fullScroll(View.FOCUS_DOWN)
+        }
+        status.text = "تم اختيار الصورة ✅"
+    }
+
+    private fun showCameraBitmap(bitmap: Bitmap) {
+        val imageView = ImageView(this).apply {
+            setImageBitmap(bitmap)
+            adjustViewBounds = true
+        }
+
+        val params = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(8)
+            gravity = Gravity.END
+            leftMargin = dp(56)
+            rightMargin = dp(4)
+        }
+
+        imageView.layoutParams = params
+        chatContainer.addView(imageView)
+        chatScroll.post {
+            chatScroll.fullScroll(View.FOCUS_DOWN)
+        }
+        status.text = "تم التقاط الصورة ✅"
+    }
+
+    private fun getDisplayName(uri: Uri): String {
+        var name = "ملف"
+        try {
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0) {
+                        name = cursor.getString(index) ?: name
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            name = uri.lastPathSegment ?: "ملف"
+        }
+        return name
     }
 
     private fun sendCommand() {
