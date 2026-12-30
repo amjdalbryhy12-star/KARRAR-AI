@@ -280,8 +280,7 @@ class MainActivity : Activity() {
             chatScroll.fullScroll(View.FOCUS_DOWN)
         }
     }
-
-    private fun openConversation(id: String) {
+        private fun openConversation(id: String) {
         sessionId = id
         getSharedPreferences("karrar_ids", MODE_PRIVATE)
             .edit().putString("session_id", sessionId).apply()
@@ -482,7 +481,6 @@ class MainActivity : Activity() {
                         1f
                     )
                 )
-
                 val deleteButton = Button(this).apply {
                     text = "حذف"
                     textSize = 13f
@@ -546,8 +544,40 @@ class MainActivity : Activity() {
                         URLEncoder.encode(id, "UTF-8") +
                         "/messages?user_id=" +
                         URLEncoder.encode(userId, "UTF-8")
-                    val connection =
-     private fun loadHistory() {
+                    val connection = URL(url).openConnection() as HttpURLConnection
+                    try {
+                        connection.requestMethod = "GET"
+                        connection.connectTimeout = 30000
+                        connection.readTimeout = 60000
+                        if (connection.responseCode in 200..299) {
+                            val response = connection.inputStream.bufferedReader().use { it.readText() }
+                            val json = response.trim()
+                            val messages = when {
+                                json.startsWith("[") -> JSONArray(json)
+                                json.startsWith("{") -> JSONObject(json).optJSONArray("messages") ?: JSONArray()
+                                else -> JSONArray()
+                            }
+                            val builder = StringBuilder()
+                            for (i in 0 until messages.length()) {
+                                val message = messages.optJSONObject(i) ?: continue
+                                builder.append(message.optString("content", ""))
+                                builder.append(" ")
+                            }
+                            loaded[id] = builder.toString()
+                        }
+                    } finally {
+                        connection.disconnect()
+                    }
+                } catch (_: Exception) {
+                }
+            }
+            handler.post {
+                contentCache.putAll(loaded)
+                renderResults(searchInput.text.toString())
+            }
+        }
+    }
+        private fun loadHistory() {
         executor.execute {
             var connection: HttpURLConnection? = null
             try {
