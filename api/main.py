@@ -452,6 +452,56 @@ def ask_gemini(
 # SHARED CHAT PROCESSOR
 # =====================================================
 
+
+def _strip_attachment_marker(text):
+    if not text:
+        return ""
+    cleaned = re.sub(
+        r"\[\[ATTACHMENT\]\].*?\[\[/ATTACHMENT\]\]",
+        "",
+        text,
+        flags=re.S
+    )
+    return cleaned.strip()
+
+def _safe_file_name(name):
+    name = (name or "file").strip()
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", name)
+    return name[:120] or "file"
+
+def _upload_attachment(user_id, session_id, file_name, data, mime):
+    if not SUPABASE_URL or not SUPABASE_KEY or not data:
+        return None
+    try:
+        safe = _safe_file_name(file_name)
+        path = f"{user_id}/{session_id}/{secrets.token_hex(6)}_{safe}"
+        url = SUPABASE_URL + "/storage/v1/object/attachments/" + path
+        headers = {
+            "apikey": SUPABASE_KEY,
+            "Authorization": "Bearer " + SUPABASE_KEY,
+            "Content-Type": mime or "application/octet-stream",
+            "x-upsert": "true",
+            "Cache-Control": "3600"
+        }
+        req = urllib.request.Request(
+            url,
+            data=data,
+            method="POST",
+            headers=headers
+        )
+        with urllib.request.urlopen(req, timeout=60) as response:
+            response.read()
+        public_url = (
+            SUPABASE_URL
+            + "/storage/v1/object/public/attachments/"
+            + path
+        )
+        print("Attachment uploaded:", public_url)
+        return public_url
+    except Exception as error:
+        print("Attachment upload error:", error)
+        return None
+
 def process_chat(
     user_id,
     session_id,
@@ -470,6 +520,10 @@ def process_chat(
         )
 
     history = get_context_messages(user_id, session_id)
+    for item in history:
+        if isinstance(item, dict) and item.get("content"):
+            item["content"] = _strip_attachment_marker(item["content"])
+
     permanent_memory = get_permanent_memory(user_id)
 
     answer = ask_gemini(
@@ -486,11 +540,57 @@ def process_chat(
 
     saved_message = message
     if image_base64:
-        saved_message += "\n[صورة مرفقة]"
+        saved_message += "\n📷 صورة"
+        data = _decode_b64(image_base64)
+        url = None
+        if data:
+            url = _upload_attachment(
+                user_id,
+                session_id,
+                file_name or "photo.jpg",
+                data,
+                "image/jpeg"
+            )
+        if url:
+            name_part = quote(file_name or "photo.jpg", safe="")
+            saved_message += f"\n[[ATTACHMENT]]image|{url}|{name_part}[[/ATTACHMENT]]"
     elif video_frames_base64:
-        saved_message += "\n[فيديو مرفق: " + (file_name or "video") + "]"
+        saved_message += "\n🎬 فيديو: " + (file_name or "video")
+        url = None
+        first_frame = video_frames_base64[0] if video_frames_base64 else None
+        data = _decode_b64(first_frame) if first_frame else None
+        if data:
+            url = _upload_attachment(
+                user_id,
+                session_id,
+                "thumb.jpg",
+                data,
+                "image/jpeg"
+            )
+        if url:
+            name_part = quote(file_name or "video.mp4", safe="")
+            saved_message += f"\n[[ATTACHMENT]]video|{url}|{name_part}[[/ATTACHMENT]]"
     elif file_name:
-        saved_message += "\n[ملف مرفق: " + file_name + "]"
+        saved_message += "\n📎 ملف: " + file_name
+        data = None
+        mime = file_mime or "application/octet-stream"
+        if file_base64:
+            data = _decode_b64(file_base64)
+        elif file_text:
+            data = file_text.encode("utf-8")
+            mime = file_mime or "text/plain; charset=utf-8"
+        url = None
+        if data:
+            url = _upload_attachment(
+                user_id,
+                session_id,
+                file_name,
+                data,
+                mime
+            )
+        if url:
+            name_part = quote(file_name, safe="")
+            saved_message += f"\n[[ATTACHMENT]]file|{url}|{name_part}[[/ATTACHMENT]]"
 
     saved_user = save_message(
         user_id,
@@ -519,7 +619,7 @@ def process_chat(
     update_smart_memory(
         user_id,
         permanent_memory,
-        saved_message,
+        _strip_attachment_marker(saved_message),
         answer
     )
 
