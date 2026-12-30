@@ -60,21 +60,17 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences("karrar_ids", MODE_PRIVATE)
-
         userId = prefs.getString("user_id", null)
             ?: UUID.randomUUID().toString().also {
                 prefs.edit().putString("user_id", it).apply()
             }
-
         sessionId = prefs.getString("session_id", null)
             ?: UUID.randomUUID().toString().also {
                 prefs.edit().putString("session_id", it).apply()
             }
 
         val connPrefs = getSharedPreferences("karrar_prefs", MODE_PRIVATE)
-        serverBase = normalizeBase(
-            connPrefs.getString("server_base", serverBase) ?: serverBase
-        )
+        serverBase = normalizeBase(connPrefs.getString("server_base", serverBase) ?: serverBase)
         serverUrl = "$serverBase/android/command"
 
         setContentView(R.layout.activity_main)
@@ -90,18 +86,15 @@ class MainActivity : Activity() {
         plusMenu = findViewById(R.id.plusMenu)
         drawerLayout = findViewById(R.id.drawerLayout)
 
+        findViewById<View>(R.id.menuButton).background = roundedBg(Color.parseColor("#2F2F2F"), 24)
+        findViewById<View>(R.id.inputBar).background = roundedBg(Color.parseColor("#2F2F2F"), 20)
+        sendButton.background = roundedBg(Color.parseColor("#2563EB"), 22)
+
         keyInput.setText(connPrefs.getString("api_key", ""))
         serverUrlInput.setText(serverBase)
 
-        val saveSettingsButton =
-            findViewById<Button>(R.id.saveSettingsButton)
-
-        settingsViews = listOf(
-            serverUrlInput,
-            keyInput,
-            saveSettingsButton
-        )
-
+        val saveSettingsButton = findViewById<Button>(R.id.saveSettingsButton)
+        settingsViews = listOf(serverUrlInput, keyInput, saveSettingsButton)
         val showSettings = keyInput.text.isBlank()
         settingsViews.forEach {
             it.visibility = if (showSettings) View.VISIBLE else View.GONE
@@ -121,48 +114,29 @@ class MainActivity : Activity() {
         }
 
         findViewById<Button>(R.id.settingsButton).setOnClickListener {
-            val newVisibility =
-                if (keyInput.visibility == View.VISIBLE)
-                    View.GONE else View.VISIBLE
-
-            settingsViews.forEach {
-                it.visibility = newVisibility
-            }
+            val newVisibility = if (keyInput.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            settingsViews.forEach { it.visibility = newVisibility }
         }
 
         saveSettingsButton.setOnClickListener {
             val apiKey = keyInput.text.toString().trim()
             connPrefs.edit().putString("api_key", apiKey).apply()
-
             val rawBase = serverUrlInput.text.toString().trim()
-
             if (rawBase.isNotBlank()) {
                 serverBase = normalizeBase(rawBase)
                 serverUrl = "$serverBase/android/command"
                 serverUrlInput.setText(serverBase)
-
-                connPrefs.edit()
-                    .putString("server_base", serverBase)
-                    .apply()
+                connPrefs.edit().putString("server_base", serverBase).apply()
             }
-
             status.text = "تم حفظ الاتصال ✅"
-            Toast.makeText(
-                this, "تم حفظ الاتصال", Toast.LENGTH_SHORT
-            ).show()
-
-            settingsViews.forEach {
-                it.visibility = View.GONE
-            }
-
+            Toast.makeText(this, "تم حفظ الاتصال", Toast.LENGTH_SHORT).show()
+            settingsViews.forEach { it.visibility = View.GONE }
             drawerLayout.visibility = View.GONE
         }
 
         findViewById<Button>(R.id.accessibilityButton).setOnClickListener {
             drawerLayout.visibility = View.GONE
-            startActivity(
-                Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
-            )
+            startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
         findViewById<Button>(R.id.newChatButton).setOnClickListener {
@@ -185,18 +159,14 @@ class MainActivity : Activity() {
 
         plusButton.setOnClickListener {
             val show = plusMenu.visibility != View.VISIBLE
-            plusMenu.visibility =
-                if (show) View.VISIBLE else View.GONE
+            plusMenu.visibility = if (show) View.VISIBLE else View.GONE
             plusButton.text = if (show) "✕" else "+"
         }
 
         findViewById<Button>(R.id.cameraButton).setOnClickListener {
             hidePlusMenu()
             try {
-                startActivityForResult(
-                    Intent(MediaStore.ACTION_IMAGE_CAPTURE),
-                    101
-                )
+                startActivityForResult(Intent(MediaStore.ACTION_IMAGE_CAPTURE), 101)
             } catch (e: Exception) {
                 Toast.makeText(this, "الكاميرا غير متاحة", Toast.LENGTH_SHORT).show()
             }
@@ -205,10 +175,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.photosButton).setOnClickListener {
             hidePlusMenu()
             try {
-                val intent = Intent(
-                    Intent.ACTION_PICK,
-                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                )
+                val intent = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
                 intent.type = "image/*"
                 startActivityForResult(intent, 102)
             } catch (e: Exception) {
@@ -235,35 +202,25 @@ class MainActivity : Activity() {
 
     private fun normalizeBase(raw: String): String {
         var base = raw.trim()
-
         while (base.endsWith("/")) {
             base = base.dropLast(1)
         }
-
         if (base.endsWith("/android/command")) {
             base = base.removeSuffix("/android/command")
         }
-
         if (base.isBlank()) {
             return "https://karrar-ai-u3fx.onrender.com"
         }
-
-        if (!base.startsWith("http://") &&
-            !base.startsWith("https://")
-        ) {
+        if (!base.startsWith("http://") && !base.startsWith("https://")) {
             base = "https://$base"
         }
-
         return base
     }
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
-    private fun roundedBg(
-        color: Int,
-        radiusDp: Int
-    ): GradientDrawable {
+    private fun roundedBg(color: Int, radiusDp: Int): GradientDrawable {
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(radiusDp).toFloat()
@@ -281,38 +238,38 @@ class MainActivity : Activity() {
         if (clean.startsWith("* ")) {
             clean = "• " + clean.drop(2)
         }
-
         clean = clean.replace("\n* ", "\n• ")
 
         val bubble = TextView(this).apply {
-            text = "$sender:\n$clean"
-            textSize = 16f
+            text = clean.trim()
+            textSize = if (isUser) 15f else 16f
             setTextColor(Color.WHITE)
             setTextIsSelectable(true)
+            gravity = Gravity.START
             setPadding(dp(14), dp(10), dp(14), dp(10))
 
-            background = roundedBg(
-                Color.parseColor(
-                    if (isUser) "#2563EB" else "#334155"
-                ),
-                16
-            )
+            if (isUser) {
+                background = roundedBg(Color.parseColor("#2F2F2F"), 20)
+            } else {
+                setBackgroundColor(Color.TRANSPARENT)
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+            }
         }
 
         val bubbleParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
+            if (isUser) ViewGroup.LayoutParams.WRAP_CONTENT
+            else ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
-            topMargin = dp(8)
-
+            topMargin = dp(10)
             if (isUser) {
                 gravity = Gravity.END
-                leftMargin = dp(56)
-                rightMargin = dp(4)
+                leftMargin = dp(70)
+                rightMargin = dp(2)
             } else {
                 gravity = Gravity.START
-                leftMargin = dp(4)
-                rightMargin = dp(56)
+                leftMargin = dp(2)
+                rightMargin = dp(2)
             }
         }
 
@@ -326,12 +283,8 @@ class MainActivity : Activity() {
 
     private fun openConversation(id: String) {
         sessionId = id
-
         getSharedPreferences("karrar_ids", MODE_PRIVATE)
-            .edit()
-            .putString("session_id", sessionId)
-            .apply()
-
+            .edit().putString("session_id", sessionId).apply()
         chatContainer.removeAllViews()
         addMessage("KARRAR AI", "جاري فتح المحادثة...")
         loadHistory()
@@ -339,29 +292,20 @@ class MainActivity : Activity() {
 
     private fun deleteConversation(id: String) {
         status.text = "جاري حذف المحادثة..."
-
         executor.execute {
             var connection: HttpURLConnection? = null
-
             try {
                 val url = "$serverBase/conversations/" +
                     URLEncoder.encode(id, "UTF-8") +
-                    "?user_id=" +
-                    URLEncoder.encode(userId, "UTF-8")
-
-                connection =
-                    URL(url).openConnection() as HttpURLConnection
-
+                    "?user_id=" + URLEncoder.encode(userId, "UTF-8")
+                connection = URL(url).openConnection() as HttpURLConnection
                 connection.requestMethod = "DELETE"
                 connection.connectTimeout = 30000
                 connection.readTimeout = 60000
-
                 val code = connection.responseCode
-
                 handler.post {
                     if (code in 200..299) {
                         status.text = "تم حذف المحادثة ✅"
-
                         if (id == sessionId) {
                             startNewConversation()
                         } else {
@@ -383,36 +327,26 @@ class MainActivity : Activity() {
 
     private fun showHistory() {
         status.text = "جاري تحميل السجل السحابي..."
-
         executor.execute {
             var connection: HttpURLConnection? = null
-
             try {
                 val url = "$serverBase/conversations?user_id=" +
                     URLEncoder.encode(userId, "UTF-8")
-
-                connection =
-                    URL(url).openConnection() as HttpURLConnection
-
+                connection = URL(url).openConnection() as HttpURLConnection
                 connection.requestMethod = "GET"
                 connection.connectTimeout = 30000
                 connection.readTimeout = 60000
-
                 val code = connection.responseCode
-
                 val response = if (code in 200..299) {
-                    connection.inputStream.bufferedReader()
-                        .use { it.readText() }
+                    connection.inputStream.bufferedReader().use { it.readText() }
                 } else {
                     ""
                 }
-
                 val items = try {
                     JSONArray(response.trim())
                 } catch (e: Exception) {
                     JSONArray()
                 }
-
                 handler.post {
                     if (code !in 200..299) {
                         status.text = "تعذر تحميل السجل"
@@ -435,7 +369,6 @@ class MainActivity : Activity() {
 
     private fun showHistoryDialog(items: JSONArray) {
         var dialog: AlertDialog? = null
-
         val records = mutableListOf<JSONObject>()
         val contentCache = mutableMapOf<String, String>()
 
@@ -477,7 +410,6 @@ class MainActivity : Activity() {
 
         root.addView(searchInput)
         root.addView(resultText)
-
         root.addView(
             scroll,
             LinearLayout.LayoutParams(
@@ -488,57 +420,43 @@ class MainActivity : Activity() {
 
         fun renderResults(query: String) {
             column.removeAllViews()
-
             val keyword = query.trim().lowercase()
-
             val filtered = records.filter { obj ->
                 val id = obj.optString("id")
                 val title = obj.optString("title", "محادثة")
                 val content = contentCache[id] ?: ""
-
                 keyword.isBlank() ||
                     title.lowercase().contains(keyword) ||
                     content.lowercase().contains(keyword)
             }
-
             resultText.text = if (keyword.isBlank()) {
                 "جميع المحادثات: ${filtered.size}"
             } else {
                 "نتائج البحث: ${filtered.size}"
             }
-
             if (filtered.isEmpty()) {
                 val empty = TextView(this).apply {
                     text = "لم يتم العثور على محادثات مطابقة"
                     textSize = 15f
                     setTextColor(Color.LTGRAY)
                     gravity = Gravity.CENTER
-                    setPadding(
-                        dp(12), dp(30), dp(12), dp(30)
-                    )
+                    setPadding(dp(12), dp(30), dp(12), dp(30))
                 }
-
                 column.addView(empty)
                 return
             }
-
             for (obj in filtered) {
                 val id = obj.optString("id")
                 val title = obj.optString("title", "محادثة")
                 val date = obj.optString("created_at", "")
-                    .take(16)
-                    .replace("T", " ")
+                    .take(16).replace("T", " ")
                 val count = obj.optInt("message_count", 0)
 
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    background = roundedBg(
-                        Color.parseColor("#1E293B"), 12
-                    )
-                    setPadding(
-                        dp(12), dp(10), dp(12), dp(10)
-                    )
+                    background = roundedBg(Color.parseColor("#1E293B"), 12)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
                 }
 
                 val titleView = TextView(this).apply {
@@ -548,13 +466,9 @@ class MainActivity : Activity() {
                         } else {
                             "\nالرسائل: $count"
                         }
-
                     textSize = 15f
                     setTextColor(Color.WHITE)
-                    setPadding(
-                        dp(4), dp(8), dp(8), dp(8)
-                    )
-
+                    setPadding(dp(4), dp(8), dp(8), dp(8))
                     setOnClickListener {
                         dialog?.dismiss()
                         openConversation(id)
@@ -574,16 +488,11 @@ class MainActivity : Activity() {
                     text = "حذف"
                     textSize = 13f
                     setTextColor(Color.WHITE)
-                    background = roundedBg(
-                        Color.parseColor("#DC2626"), 10
-                    )
-
+                    background = roundedBg(Color.parseColor("#DC2626"), 10)
                     setOnClickListener {
                         AlertDialog.Builder(this@MainActivity)
                             .setTitle("حذف المحادثة")
-                            .setMessage(
-                                "هل تريد حذف هذه المحادثة نهائياً؟"
-                            )
+                            .setMessage("هل تريد حذف هذه المحادثة نهائياً؟")
                             .setPositiveButton("حذف") { _, _ ->
                                 dialog?.dismiss()
                                 deleteConversation(id)
@@ -608,88 +517,74 @@ class MainActivity : Activity() {
 
         searchInput.addTextChangedListener(
             object : TextWatcher {
-
                 override fun beforeTextChanged(
-                    s: CharSequence?,
-                    start: Int,
-                    count: Int,
-                    after: Int
+                    s: CharSequence?, start: Int, count: Int, after: Int
                 ) {}
-
                 override fun onTextChanged(
-                    s: CharSequence?,
-                    start: Int,
-                    before: Int,
-                    count: Int
+                    s: CharSequence?, start: Int, before: Int, count: Int
                 ) {
                     renderResults(s?.toString() ?: "")
                 }
-
                 override fun afterTextChanged(s: Editable?) {}
             }
         )
 
         dialog = AlertDialog.Builder(this)
             .setTitle("السجل السحابي")
-      private fun loadHistory() {
+            .setView(root)
+            .setNegativeButton("إغلاق", null)
+            .create()
+
+        dialog?.show()
+        renderResults("")
+
+        executor.execute {
+            val loaded = mutableMapOf<String, String>()
+            for (obj in records) {
+                val id = obj.optString("id")
+                try {
+                    val url = "$serverBase/conversations/" +
+                        URLEncoder.encode(id, "UTF-8") +
+                        "/messages?user_id=" +
+                        URLEncoder.encode(userId, "UTF-8")
+                    val connection =
+    private fun loadHistory() {
         executor.execute {
             var connection: HttpURLConnection? = null
-
             try {
                 val url = "$serverBase/conversations/$sessionId/messages?user_id=" +
                     URLEncoder.encode(userId, "UTF-8")
-
-                connection =
-                    URL(url).openConnection() as HttpURLConnection
-
+                connection = URL(url).openConnection() as HttpURLConnection
                 connection.requestMethod = "GET"
                 connection.connectTimeout = 30000
                 connection.readTimeout = 60000
-
                 val code = connection.responseCode
-
                 if (code in 200..299) {
-                    val response =
-                        connection.inputStream.bufferedReader()
-                            .use { it.readText() }
-
+                    val response = connection.inputStream.bufferedReader()
+                        .use { it.readText() }
                     val trimmed = response.trim()
-
                     val items = when {
-                        trimmed.startsWith("[") ->
-                            JSONArray(trimmed)
-
+                        trimmed.startsWith("[") -> JSONArray(trimmed)
                         trimmed.startsWith("{") ->
-                            JSONObject(trimmed)
-                                .optJSONArray("messages")
-                                ?: JSONArray()
-
+                            JSONObject(trimmed).optJSONArray("messages") ?: JSONArray()
                         else -> JSONArray()
                     }
-
                     val lines = mutableListOf<Pair<String, String>>()
-
                     for (i in 0 until items.length()) {
                         val obj = items.optJSONObject(i) ?: continue
                         val role = obj.optString("role", "")
                         val content = obj.optString("content", "")
-
                         if (content.isBlank()) continue
-
                         lines.add(
-                            (if (role == "user") "أنت"
-                            else "KARRAR AI") to content
+                            (if (role == "user") "أنت" else "KARRAR AI") to content
                         )
                     }
-
                     if (lines.isNotEmpty()) {
                         handler.post {
                             chatContainer.removeAllViews()
-
                             lines.forEach { (sender, msg) ->
                                 addMessage(sender, msg)
                             }
-
                             status.text = "تم استرجاع المحادثة ✅"
                         }
                     }
@@ -706,34 +601,22 @@ class MainActivity : Activity() {
 
     private fun startNewConversation() {
         sessionId = UUID.randomUUID().toString()
-
         getSharedPreferences("karrar_ids", MODE_PRIVATE)
-            .edit()
-            .putString("session_id", sessionId)
-            .apply()
-
+            .edit().putString("session_id", sessionId).apply()
         chatContainer.removeAllViews()
         addMessage("KARRAR AI", "بدأت محادثة جديدة ☁️")
         status.text = "جلسة جديدة جاهزة ✅"
     }
 
     private fun startVoiceInput() {
-        val intent = Intent(
-            RecognizerIntent.ACTION_RECOGNIZE_SPEECH
-        ).apply {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE, "ar"
-            )
-            putExtra(
-                RecognizerIntent.EXTRA_PROMPT,
-                "تحدث إلى KARRAR"
-            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "تحدث إلى KARRAR")
         }
-
         try {
             startActivityForResult(intent, 100)
         } catch (_: Exception) {
@@ -751,11 +634,8 @@ class MainActivity : Activity() {
 
         if (requestCode == 100 && resultCode == RESULT_OK) {
             val spoken = data
-                ?.getStringArrayListExtra(
-                    RecognizerIntent.EXTRA_RESULTS
-                )
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
                 ?.firstOrNull()
-
             if (!spoken.isNullOrBlank()) {
                 commandInput.setText(spoken)
                 sendCommand()
@@ -793,7 +673,6 @@ class MainActivity : Activity() {
             setImageURI(uri)
             adjustViewBounds = true
         }
-
         val params = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -803,7 +682,6 @@ class MainActivity : Activity() {
             leftMargin = dp(56)
             rightMargin = dp(4)
         }
-
         imageView.layoutParams = params
         chatContainer.addView(imageView)
         chatScroll.post {
@@ -817,7 +695,6 @@ class MainActivity : Activity() {
             setImageBitmap(bitmap)
             adjustViewBounds = true
         }
-
         val params = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
@@ -827,7 +704,6 @@ class MainActivity : Activity() {
             leftMargin = dp(56)
             rightMargin = dp(4)
         }
-
         imageView.layoutParams = params
         chatContainer.addView(imageView)
         chatScroll.post {
@@ -864,19 +740,15 @@ class MainActivity : Activity() {
 
         if (apiKey.isEmpty()) {
             drawerLayout.visibility = View.VISIBLE
-
             settingsViews.forEach {
                 it.visibility = View.VISIBLE
             }
-
             status.text = "أدخل مفتاح الاتصال أولاً"
             return
         }
 
         getSharedPreferences("karrar_prefs", MODE_PRIVATE)
-            .edit()
-            .putString("api_key", apiKey)
-            .apply()
+            .edit().putString("api_key", apiKey).apply()
 
         commandInput.setText("")
         addMessage("أنت", command)
@@ -886,21 +758,16 @@ class MainActivity : Activity() {
 
         executor.execute {
             var connection: HttpURLConnection? = null
-
             try {
-                connection =
-                    URL(serverUrl).openConnection() as HttpURLConnection
-
+                connection = URL(serverUrl).openConnection() as HttpURLConnection
                 connection.requestMethod = "POST"
                 connection.connectTimeout = 30000
                 connection.readTimeout = 120000
                 connection.doOutput = true
-
                 connection.setRequestProperty(
                     "Content-Type",
                     "application/json; charset=UTF-8"
                 )
-
                 connection.setRequestProperty("X-API-Key", apiKey)
 
                 val body = JSONObject()
@@ -914,13 +781,11 @@ class MainActivity : Activity() {
                 }
 
                 val code = connection.responseCode
-
                 val stream = if (code in 200..299) {
                     connection.inputStream
                 } else {
                     connection.errorStream
                 }
-
                 val response =
                     stream?.bufferedReader()?.use { it.readText() } ?: ""
 
@@ -928,42 +793,31 @@ class MainActivity : Activity() {
                     try {
                         if (code in 200..299) {
                             val json = JSONObject(response)
-
                             val answer = json.optString(
                                 "message",
                                 "لم يصل رد من KARRAR."
                             )
-
                             val returnedSession =
                                 json.optString("session_id", "")
-
                             if (
                                 returnedSession.isNotBlank() &&
                                 returnedSession != sessionId
                             ) {
                                 sessionId = returnedSession
-
                                 getSharedPreferences(
                                     "karrar_ids", MODE_PRIVATE
                                 )
                                     .edit()
-                                    .putString(
-                                        "session_id", sessionId
-                                    )
+                                    .putString("session_id", sessionId)
                                     .apply()
                             }
-
                             addMessage("KARRAR AI", answer)
-
-                            status.text =
-                                "متصل والذاكرة السحابية جاهزة ✅"
-
+                            status.text = "متصل والذاكرة السحابية جاهزة ✅"
                         } else {
                             addMessage(
                                 "النظام",
                                 "حدث خطأ HTTP $code\n$response"
                             )
-
                             status.text = "تعذر إكمال الطلب"
                         }
                     } catch (e: Exception) {
@@ -971,11 +825,9 @@ class MainActivity : Activity() {
                             "النظام",
                             "رد السيرفر غير مفهوم: ${e.message}"
                         )
-
                         status.text = "تعذر قراءة الرد"
-                    } finally {
-                        sendButton.isEnabled = true
                     }
+                    sendButton.isEnabled = true
                 }
             } catch (e: Exception) {
                 handler.post {
@@ -983,7 +835,6 @@ class MainActivity : Activity() {
                         "النظام",
                         "تعذر الاتصال: ${e.message}"
                     )
-
                     status.text = "فشل الاتصال"
                     sendButton.isEnabled = true
                 }
@@ -997,7 +848,6 @@ class MainActivity : Activity() {
         if (isFinishing) {
             executor.shutdown()
         }
-
         super.onDestroy()
     }
 }
