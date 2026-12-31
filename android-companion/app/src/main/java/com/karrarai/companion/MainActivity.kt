@@ -233,7 +233,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun addMessage(sender: String, message: String) {
+    private fun addMessage(sender: String, message: String): TextView {
         val isUser = sender == "أنت"
 
         var clean = message
@@ -283,6 +283,86 @@ class MainActivity : Activity() {
 
         chatScroll.post {
             chatScroll.fullScroll(View.FOCUS_DOWN)
+        }
+        return bubble
+    }
+
+    private fun parseAttachment(text: String): Triple<String, String, String>? {
+        val match = Regex(
+            "\\[\\[ATTACHMENT\\]\\](.*?)\\[\\[/ATTACHMENT\\]\\]",
+            RegexOption.DOT_MATCHES_ALL
+        ).find(text) ?: return null
+        val parts = match.groupValues[1].split("|", limit = 3)
+        if (parts.size < 3) return null
+        val kind = parts[0].trim()
+        val url = parts[1].trim()
+        val name = try {
+            java.net.URLDecoder.decode(parts[2].trim(), "UTF-8")
+        } catch (_: Exception) {
+            parts[2].trim()
+        }
+        return Triple(kind, url, name)
+    }
+
+    private fun cleanAttachmentText(text: String): String {
+        return text.replace(
+            Regex(
+                "\\[\\[ATTACHMENT\\]\\].*?\\[\\[/ATTACHMENT\\]\\]",
+                RegexOption.DOT_MATCHES_ALL
+            ),
+            ""
+        ).trim()
+    }
+
+    private fun openUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            Toast.makeText(this, "تعذر فتح الرابط", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showRemoteImage(url: String, isUser: Boolean) {
+        val imageView = ImageView(this).apply {
+            adjustViewBounds = true
+            setOnClickListener { openUrl(url) }
+        }
+        val params = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(8)
+            if (isUser) {
+                gravity = Gravity.END
+                leftMargin = dp(56)
+                rightMargin = dp(4)
+            } else {
+                gravity = Gravity.START
+                leftMargin = dp(4)
+                rightMargin = dp(56)
+            }
+        }
+        imageView.layoutParams = params
+        chatContainer.addView(imageView)
+        executor.execute {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = URL(url).openConnection() as HttpURLConnection
+                conn.connectTimeout = 30000
+                conn.readTimeout = 60000
+                val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                if (bmp != null) {
+                    handler.post {
+                        imageView.setImageBitmap(bmp)
+                        chatScroll.post {
+                            chatScroll.fullScroll(View.FOCUS_DOWN)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                conn?.disconnect()
+            }
         }
     }
         private fun openConversation(id: String) {
@@ -461,7 +541,6 @@ class MainActivity : Activity() {
                     background = roundedBg(Color.parseColor("#1E293B"), 12)
                     setPadding(dp(12), dp(10), dp(12), dp(10))
                 }
-
                 val titleView = TextView(this).apply {
                     text = title +
                         if (date.isNotBlank()) {
@@ -565,7 +644,7 @@ class MainActivity : Activity() {
                             val builder = StringBuilder()
                             for (i in 0 until messages.length()) {
                                 val message = messages.optJSONObject(i) ?: continue
-                                builder.append(message.optString("content", ""))
+                                builder.append(cleanAttachmentText(message.optString("content", "")))
                                 builder.append(" ")
                             }
                             loaded[id] = builder.toString()
@@ -617,7 +696,23 @@ class MainActivity : Activity() {
                         handler.post {
                             chatContainer.removeAllViews()
                             lines.forEach { (sender, msg) ->
-                                addMessage(sender, msg)
+                                val attachment = parseAttachment(msg)
+                                val cleaned = cleanAttachmentText(msg)
+                                val isUser = sender == "أنت"
+                                var bubble: TextView? = null
+                                if (cleaned.isNotBlank()) {
+                                    bubble = addMessage(sender, cleaned)
+                                }
+                                if (attachment != null) {
+                                    val kind = attachment.first
+                                    val url = attachment.second
+                                    when (kind) {
+                                        "image", "video" -> showRemoteImage(url, isUser)
+                                        "file" -> bubble?.setOnClickListener {
+                                            openUrl(url)
+                                        }
+                                    }
+                                }
                             }
                             status.text = "تم استرجاع المحادثة ✅"
                         }
@@ -883,8 +978,7 @@ class MainActivity : Activity() {
         }
         return name
     }
-
-    private fun uriToBitmap(uri: Uri): Bitmap? {
+        private fun uriToBitmap(uri: Uri): Bitmap? {
         try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -1022,7 +1116,8 @@ class MainActivity : Activity() {
             e.printStackTrace()
         }
     }
-        private fun sendCommand() {
+
+    private fun sendCommand() {
         val typed = commandInput.text.toString().trim()
         val apiKey = keyInput.text.toString().trim()
         val attachName = pendingName
