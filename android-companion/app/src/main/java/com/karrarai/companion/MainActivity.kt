@@ -204,8 +204,7 @@ class MainActivity : Activity() {
         addMessage("KARRAR AI", "مرحباً بك! كيف أستطيع مساعدتك؟")
         loadHistory()
     }
-
-    private fun normalizeBase(raw: String): String {
+        private fun normalizeBase(raw: String): String {
         var base = raw.trim()
         while (base.endsWith("/")) {
             base = base.dropLast(1)
@@ -365,7 +364,8 @@ class MainActivity : Activity() {
             }
         }
     }
-        private fun openConversation(id: String) {
+
+    private fun openConversation(id: String) {
         sessionId = id
         getSharedPreferences("karrar_ids", MODE_PRIVATE)
             .edit().putString("session_id", sessionId).apply()
@@ -408,8 +408,7 @@ class MainActivity : Activity() {
             }
         }
     }
-
-    private fun showHistory() {
+        private fun showHistory() {
         status.text = "جاري تحميل السجل السحابي..."
         executor.execute {
             var connection: HttpURLConnection? = null
@@ -1116,8 +1115,7 @@ class MainActivity : Activity() {
             e.printStackTrace()
         }
     }
-
-    private fun sendCommand() {
+        private fun sendCommand() {
         val typed = commandInput.text.toString().trim()
         val apiKey = keyInput.text.toString().trim()
         val attachName = pendingName
@@ -1128,6 +1126,10 @@ class MainActivity : Activity() {
         val hasAttach = hasPending()
         if (typed.isEmpty() && !hasAttach) {
             status.text = "اكتب رسالتك أولاً"
+            return
+        }
+        if (!hasAttach && handleControlCommand(typed)) {
+            commandInput.setText("")
             return
         }
         if (apiKey.isEmpty()) {
@@ -1241,6 +1243,76 @@ class MainActivity : Activity() {
                 connection?.disconnect()
             }
         }
+    }
+
+    private fun handleControlCommand(raw: String): Boolean {
+        val text = raw.trim()
+        if (text.isEmpty()) return false
+        val lower = text.lowercase()
+
+        val isOpen = text.contains("افتح") || lower.contains("open ")
+        val isBack = text.contains("ارجع") || text.contains("رجوع")
+        val isHome = text.contains("الرئيسية")
+        val isTap = text.startsWith("اضغط")
+
+        if (!isOpen && !isBack && !isHome && !isTap) return false
+
+        addMessage("أنت", text)
+
+        val service = KarrarAccessibilityService.instance
+        if (service == null) {
+            Toast.makeText(this, "فعّل خدمة التحكم من الإعدادات أول", Toast.LENGTH_LONG).show()
+                        addMessage("KARRAR AI", "ما أقدر أنفذ، خدمة التحكم مو مفعلة. فعّلها من قائمة التطبيق ثم جرّب مرة ثانية.")
+            return true
+        }
+
+        if (isBack) {
+            val ok = service.goBack()
+            addMessage("KARRAR AI", if (ok) "تم الرجوع" else "ما قدرت أرجع")
+            return true
+        }
+
+        if (isHome) {
+            service.goHome()
+            addMessage("KARRAR AI", "تم الرجوع للشاشة الرئيسية")
+            return true
+        }
+
+        if (isTap) {
+            val target = text.removePrefix("اضغط على").trim().removePrefix("على ").trim()
+            val ok = if (target.isBlank()) false else service.tapText(target)
+            addMessage("KARRAR AI", if (ok) "ضغطت على: $target" else "ما لقيت على الشاشة: $target")
+            return true
+        }
+
+        val apps = mapOf(
+            "يوتيوب" to "com.google.android.youtube",
+            "youtube" to "com.google.android.youtube",
+            "واتساب" to "com.whatsapp",
+            "whatsapp" to "com.whatsapp",
+            "تلغرام" to "org.telegram.messenger",
+            "telegram" to "org.telegram.messenger",
+            "فيسبوك" to "com.facebook.katana",
+            "facebook" to "com.facebook.katana",
+            "انستقرام" to "com.instagram.android",
+            "انستا" to "com.instagram.android",
+            "instagram" to "com.instagram.android",
+            "تيك توك" to "com.zhiliaoapp.musically",
+            "tiktok" to "com.zhiliaoapp.musically",
+            "المتجر" to "com.android.vending",
+            "الإعدادات" to "com.android.settings"
+        )
+
+        for ((name, pkg) in apps) {
+            if (text.contains(name) || lower.contains(name)) {
+                val ok = service.openPackage(pkg)
+                addMessage("KARRAR AI", if (ok) "فتحت لك: $name" else "ما قدرت أفتح $name، يمكن مو مثبت على جهازك")
+                return true
+            }
+        }
+
+        addMessage("KARRAR AI", "ما فهمت أي تطبيق تقصد. جرّب تكتب: افتح يوتيوب")
+        return true
     }
 
     override fun onDestroy() {
